@@ -257,6 +257,10 @@
       if (!s) return msg(out, "Pick hours to use first.", "err");
       if (want < 0.25) return msg(out, "Minimum is 0.25 hours.", "err");
       if (want > s.balance) return msg(out, `You only have ${hrs(s.balance)} of ${s.symbol}.`, "err");
+      // Don't lock hours for a GPU this network can't launch right now.
+      const GPU_NAMES = ["RTX 4090", "A100 80GB", "H100", "H200", "B200"];
+      const ok = gpuInfo && gpuInfo.limits && gpuInfo.limits.gpus;
+      if (ok && !ok.includes(GPU_NAMES[s.gpu])) return msg(out, `${TESTNET ? "Testnet GPUs" : "GPUs"} are limited to ${ok.join(", ")} for now, so ${s.symbol} can't launch here yet. Your hours stay in your wallet.`, "err");
       const b = $("#lv-start"); b.disabled = true;
       try {
         msg(out, "Confirm in your wallet…");
