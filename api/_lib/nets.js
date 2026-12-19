@@ -23,7 +23,7 @@ const NETS = {
     usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
     deployments: [
       // v3 deployed 2026-12-19
-      { version: 3, tag: "mainnet-v3", hourglass: "0x9486A0d8cae28105d0E115Ec659DBA7152A69282", market: "" },
+      { version: 3, tag: "mainnet-v3", hourglass: "0x9486A0d8cae28105d0E115Ec659DBA7152A69282", market: "0x9F2816272ce0c7EaB20a6C6121CF61fF7C6B1631" },
       { version: 2, tag: "mainnet", hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", market: "0xAd488e6A54c96c27EB1570B10480B2f0117B09a8" },
     ],
   },

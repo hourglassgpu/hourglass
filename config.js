@@ -14,7 +14,7 @@
       HOURGLASS_VERSION: 3,    // 3 and up sells H200 and B200 too
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16; must match the contract
       EXPIRY_FEE_BPS: 500,
-      MARKET_ADDRESS: "", // v3 market not deployed yet (the v2 market 0xAd488e6A54c96c27EB1570B10480B2f0117B09a8 stays with v2); empty = Market page shows indicative prices
+      MARKET_ADDRESS: "0x9F2816272ce0c7EaB20a6C6121CF61fF7C6B1631", // HourMarket for v3, deployed 2026-12-19 (the v2 market 0xAd488e6A54c96c27EB1570B10480B2f0117B09a8 stays with v2)
     },
     testnet: {
       CHAIN_ID: 46630,
