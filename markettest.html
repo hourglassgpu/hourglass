@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hourglass market tests</title>
+<style>body{font:13px/1.5 ui-monospace,Menlo,monospace;margin:16px;background:#fff;color:#111}.ok{color:#0a7a2f}.bad{color:#b00020;font-weight:600}</style>
+</head><body><h3>HourMarket contract tests</h3><div id="out">Loading compiler and test chain…</div>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ganache@7.9.2/dist/web/ganache.min.js"></script>
+<script>{const B=ethers.BrowserProvider;window.ethers=Object.assign({},ethers,{BrowserProvider:class extends B{constructor(a,b){super({request:async(x)=>{if(x.method==="eth_estimateGas"&&x.params[0].to){try{await a.request({method:"eth_call",params:[x.params[0],"latest"]});}catch(e){throw e;}return "0x7a1200";}const r=await a.request(x);return x.method==="eth_estimateGas"?"0x"+(BigInt(r)*3n/2n).toString(16):r;}},b,{cacheTimeout:-1,pollingInterval:25});this.pollingInterval=25;window.__cacheOpt=this._getOption?this._getOption("cacheTimeout"):"n/a";}}});}</script>
+<script>
+window.__now = async (gp) => parseInt((await gp.request({ method: "eth_getBlockByNumber", params: ["latest", false] })).timestamp, 16);
+window.__warp = async (gp, s, log) => {
+  const t = await window.__now(gp);
+  await gp.request({ method: "evm_increaseTime", params: [s] });
+  await gp.request({ method: "evm_mine", params: [] });
+  let t2 = await window.__now(gp);
+  if (t2 < t + s) {
+    await gp.request({ method: "evm_mine", params: [{ timestamp: t + s }] });
+    const t3 = await window.__now(gp);
+    if (!window.__warned) { window.__warned = 1; log(`  clock: start ${t}, after increaseTime ${t2}, after timestamped mine ${t3}`); }
+    t2 = t3;
+  }
+  if (t2 < t + s) log(`  clock jump short: ${t} -> ${t2}, wanted +${s}`, "bad");
+  const probe = async () => parseInt(await gp.request({ method: "eth_call", params: [{ data: "0x4260005260206000f3" }, "latest"] }), 16);
+  let c = await probe();
+  if (c < t2) {
+    await gp.request({ method: "evm_mine", params: [] });
+    const c2 = await probe(), t4 = await window.__now(gp);
+    if (!window.__warned2) { window.__warned2 = 1; log(`  call clock ${c} vs block ${t2}; after one more block: call ${c2}, block ${t4}`); }
+    c = c2;
+  }
+  if (c < t + s) log(`  call clock behind: ${c}, wanted ${t + s}`, "bad");
+};
+</script>
+<script src="/markettest.js"></script>
+</body></html>

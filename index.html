@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hourglass · Lock today's GPU price</title>
+<meta name="description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<meta property="og:title" content="Hourglass · Lock today's GPU price">
+<meta property="og:description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+</head>
+<body data-page="home">
+<main><div class="wrap">
+<section class="hero2">
+  <div>
+    <h1 id="hero-title">Lock today's GPU price. Use the hours whenever.</h1>
+    <p class="lead">Buy GPU time as tokens in USDG. Each token is one hour on a real GPU. Run it when you're ready, sell it, or swap it back after expiry.</p>
+    <div class="ctas">
+      <a class="btn primary" href="/buy">Buy hours <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="btn" href="#calculator">Run the numbers</a>
+    </div>
+    <div class="hero-ca" id="hero-ca"></div>
+  </div>
+  <div class="card ex" aria-live="polite">
+    <div class="ex-head"><span>How a lock clears</span><span class="ex-tag">Example</span></div>
+    <div class="ex-body" id="ex-body"></div>
+  </div>
+</section>
+
+<div class="trust">
+  <div class="card"><span class="ck ok">✓</span><div><b>Price locked</b><span>Your rate is fixed at purchase</span></div></div>
+  <div class="card"><span class="ck ok">✓</span><div><b>USDG-backed</b><span>Every hour sold has a reserve</span></div></div>
+  <div class="card"><span class="ck ok">✓</span><div><b>Open price data</b><span>Medians from public datasets</span></div></div>
+  <div class="card"><span class="ck ok">✓</span><div><b>Nothing wasted</b><span>Unused time returns to you</span></div></div>
+</div>
+
+<div class="ticker" aria-label="Live GPU prices"><div class="ticker-track" id="ticker"><span>Loading live GPU prices…</span></div></div>
+
+<section style="margin-top:44px">
+  <div class="eyebrow">Market</div>
+  <div class="sec-head"><div><h2>Eight GPUs, priced live.<br>Three you can lock today.</h2></div><span class="note" id="board-note">Loading…</span></div>
+  <div class="stats" style="margin-bottom:16px">
+    <div class="card stat"><div class="v" id="st-gpus">—</div><div class="l">GPU models tracked</div></div>
+    <div class="card stat"><div class="v" id="st-providers">—</div><div class="l">Most clouds priced for one GPU</div></div>
+    <div class="card stat"><div class="v" id="st-h100">—</div><div class="l">H100 30-day range</div></div>
+    <div class="card stat"><div class="v">2</div><div class="l">Open sources (CC BY 4.0)</div></div>
+  </div>
+  <div class="card table-wrap" style="padding:6px 10px"><table class="board">
+    <thead><tr><th>GPU</th><th class="num">Today</th><th class="num">30 days</th><th>30-day range</th><th class="num">Clouds</th><th class="num">Lock 90 days</th><th></th></tr></thead>
+    <tbody id="board"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+</section>
+
+<section>
+  <div class="eyebrow">How it works</div>
+  <h2 style="max-width:720px;margin-bottom:30px">From a price to a running GPU, with your rate locked the whole way.</h2>
+  <div class="acc">
+    <ol id="acc">
+      <li><button type="button"><span class="num">01</span><span><span class="t">Pick a GPU and expiry</span><span class="d">Choose RTX 4090, A100 or H100, then lock for 30, 90 or 180 days.</span></span><span class="prog"></span></button></li>
+      <li><button type="button"><span class="num">02</span><span><span class="t">Lock the price in USDG</span><span class="d">You pay today's median plus markup. Hour tokens land in your wallet: 1 token is 1 GPU-hour.</span></span><span class="prog"></span></button></li>
+      <li><button type="button"><span class="num">03</span><span><span class="t">Launch a session</span><span class="d">Lock a few hours in escrow and a GPU starts with Jupyter, SSH or your own container.</span></span><span class="prog"></span></button></li>
+      <li><button type="button"><span class="num">04</span><span><span class="t">Pay per minute</span><span class="d">Use is metered per started minute. Stop whenever you're done.</span></span><span class="prog"></span></button></li>
+      <li><button type="button"><span class="num">05</span><span><span class="t">Get the rest back</span><span class="d">Used time is burned. Everything else returns to your wallet to use, sell or swap back.</span></span><span class="prog"></span></button></li>
+    </ol>
+    <div class="card panel" id="acc-panel"></div>
+  </div>
+</section>
+
+<section id="calculator">
+  <div class="eyebrow">Calculator</div>
+  <div class="sec-head"><div><h2>Lock or pay as you go?<br>Run your own numbers.</h2></div></div>
+  <div class="calc">
+    <div class="card pad-lg">
+      <div class="field"><label for="c-gpu">GPU</label><select id="c-gpu"></select></div>
+      <div class="field"><label for="c-hours">Hours per month: <b id="c-hours-v">200</b></label><input id="c-hours" type="range" min="10" max="2000" step="10" value="200"></div>
+      <div class="field"><label for="c-months">Months: <b id="c-months-v">3</b></label><input id="c-months" type="range" min="1" max="6" step="1" value="3"></div>
+      <div class="field" style="margin:0"><label for="c-move">GPU price change over that time: <b id="c-move-v">+20%</b></label><input id="c-move" type="range" min="-30" max="60" step="5" value="20"></div>
+    </div>
+    <div class="card pad-lg">
+      <div class="note">Pay as you go</div><div class="cmp-bar pay" id="c-bar-pay">—</div>
+      <div class="note">Locked with Hourglass</div><div class="cmp-bar lock" id="c-bar-lock">—</div>
+      <div class="note" style="margin-top:8px" id="c-label">You save</div>
+      <div class="out-big" id="c-save">—</div>
+      <p class="note" style="margin-top:10px">Pay-as-you-go assumes the price moves evenly over the period. Locked uses today's price plus markup and the premium for the expiry that covers it. Illustrative, not a promise.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Why lock</div>
+  <div class="sec-head"><div><h2>GPU rent moves every day.</h2><p>The H100 median price over the last 30 days.</p></div><span class="note" id="chart-note"></span></div>
+  <div class="card chart-wrap" id="h100-chart"><div class="empty">Loading chart…</div></div>
+</section>
+
+<section>
+  <div class="eyebrow">Who it's for</div>
+  <h2 style="margin-bottom:24px">Built for anyone who runs on GPUs.</h2>
+  <div class="uses">
+    <div class="card"><span class="tag">Builders</span><h3>AI startups</h3><p class="muted">Lock a training budget for the quarter, so a price spike doesn't wreck your runway.</p></div>
+    <div class="card"><span class="tag">Learners</span><h3>Students and researchers</h3><p class="muted">Buy a few RTX 4090 hours for coursework or experiments, and use them over weeks.</p></div>
+    <div class="card"><span class="tag">Traders</span><h3>GPU price bulls</h3><p class="muted">Think compute gets pricier? Hold hour tokens, then sell them when the market moves.</p></div>
+    <div class="card"><span class="tag">Phase 5</span><h3>AI agents</h3><p class="muted">Agents with a USDG budget buy and run their own GPU hours through the API.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Features</div>
+  <h2 style="margin-bottom:24px">Everything in the box.</h2>
+  <div class="feat">
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Locked pricing</h3><p>Your hourly rate is fixed the moment you buy, for the whole expiry.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Per-minute billing</h3><p>Sessions bill per started minute, never by the full hour.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></div><h3>Tradable hours</h3><p>Hour tokens are ERC-20s. Send them, sell them or buy them from others.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div><h3>Expiry swap-back</h3><p>Unused hours swap back to USDG after expiry, capped at what was paid before markup.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Reserve-backed</h3><p>Every hour sold is backed by USDG in the contract, with per-series caps.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div><h3>Open price data</h3><p>Prices are medians from open CC BY datasets, posted on-chain daily.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.7 0-3 1-3 2.2 0 2.8 6 1.4 6 4.2 0 1.2-1.3 2.1-3 2.1-1.2 0-2.3-.6-2.8-1.6M12 6v2M12 16v2"/></svg></div><h3>USDG payments</h3><p>One stable dollar for buying, settling and swap-backs.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></div><h3>Developer API</h3><p>A live price API today. Buying and running hours from code comes in Phase 5.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Developers</div>
+  <div class="sec-head"><div><h2>Read the market from code.</h2><p>The price feed is live now. The buy and session API is planned for Phase 5.</p></div></div>
+  <div class="tabs" role="tablist" id="code-tabs">
+    <button role="tab" class="on" data-t="0">Price API · live</button>
+    <button role="tab" data-t="1">JavaScript · live</button>
+    <button role="tab" data-t="2">Buy hours · planned</button>
+    <button role="tab" data-t="3">Agent tool · planned</button>
+  </div>
+  <pre class="code" data-code="0"><span class="c"># Live GPU prices, refreshed hourly (free, no key)</span>
+curl https://hourglass-green.vercel.app/api/prices
+
+<span class="c"># → { "gpus": [ { "key": "h100", "price": 3.96, "change30d": 0.03, ... } ], "sources": [...] }</span></pre>
+  <pre class="code" data-code="1" hidden><span class="k">const</span> res = <span class="k">await</span> fetch(<span class="s">"https://hourglass-green.vercel.app/api/prices"</span>);
+<span class="k">const</span> { gpus } = <span class="k">await</span> res.json();
+<span class="k">const</span> h100 = gpus.find((g) =&gt; g.key === <span class="s">"h100"</span>);
+console.log(<span class="s">`H100 today: $${h100.price}/hr`</span>);</pre>
+  <pre class="code" data-code="2" hidden><span class="c">// Planned for Phase 5: not live yet</span>
+<span class="k">await</span> hourglass.buy({ gpu: <span class="s">"h100"</span>, hours: <span class="s">50</span>, lockDays: <span class="s">90</span> });
+<span class="k">const</span> session = <span class="k">await</span> hourglass.start({ gpu: <span class="s">"h100"</span>, hours: <span class="s">2</span>, template: <span class="s">"jupyter"</span> });
+console.log(session.accessUrl);</pre>
+  <pre class="code" data-code="3" hidden><span class="c">// Planned for Phase 5: an agent tool so AI agents can buy and run GPU hours</span>
+{ <span class="s">"tool"</span>: <span class="s">"hourglass.lock_hours"</span>, <span class="s">"args"</span>: { <span class="s">"gpu"</span>: <span class="s">"a100"</span>, <span class="s">"hours"</span>: <span class="s">10</span>, <span class="s">"max_usdg"</span>: <span class="s">25</span> } }</pre>
+</section>
+
+<section>
+  <div class="eyebrow">Compare</div>
+  <div class="sec-head"><div><h2>How Hourglass compares.</h2><p>A comparison of pricing models, not of specific companies.</p></div></div>
+  <div class="card table-wrap"><table class="cmp-table">
+    <thead><tr><th></th><th>Hourglass</th><th>On-demand clouds</th><th>Reserved contracts</th><th>Spot / interruptible</th></tr></thead>
+    <tbody>
+      <tr><td>Price locked in advance</td><td class="ok">Yes</td><td class="no">No</td><td class="ok">Yes</td><td class="no">No</td></tr>
+      <tr><td>Smallest purchase</td><td>1 hour</td><td>Pay per use</td><td>Months to years</td><td>Pay per use</td></tr>
+      <tr><td>Resell time you won't use</td><td class="ok">Yes</td><td class="no">No</td><td class="no">Rarely</td><td class="no">No</td></tr>
+      <tr><td>Unused time back</td><td class="ok">Returned to wallet</td><td class="no">n/a</td><td class="no">Lost</td><td class="no">n/a</td></tr>
+      <tr><td>Can be interrupted</td><td class="ok">No</td><td class="ok">No</td><td class="ok">No</td><td class="no">Yes</td></tr>
+      <tr><td>Pay in USDG on-chain</td><td class="ok">Yes</td><td class="no">Varies</td><td class="no">Rarely</td><td class="no">Varies</td></tr>
+      <tr><td>Open, public price source</td><td class="ok">Yes</td><td class="no">Posted rates</td><td class="no">Negotiated</td><td class="no">Varies</td></tr>
+    </tbody></table></div>
+</section>
+
+<section class="grid g2">
+  <div class="card pad-lg">
+    <div class="eyebrow">$HRGL</div>
+    <h2 style="font-size:32px">Stake for cheaper hours.</h2>
+    <div class="row"><span class="muted">Mint markup</span><b>15% → as low as 6%</b></div>
+    <div class="row"><span class="muted">Share of markup</span><b>30% to stakers, in USDG</b></div>
+    <div class="row"><span class="muted">When GPUs are scarce</span><b>Stakers launch first</b></div>
+    <div id="ca-box" style="margin:16px 0 12px"></div>
+    <a class="btn" href="/stake">See staking tiers</a>
+  </div>
+  <div class="card pad-lg">
+    <div class="eyebrow">Transparency</div>
+    <h2 style="font-size:32px">Reserve and data.</h2>
+    <div class="res card" style="padding:0;margin:14px 0;box-shadow:none">
+      <div><div class="l">Contract</div><div class="v" id="r-contract">—</div></div>
+      <div><div class="l">Coverage target</div><div class="v">≥ 110%</div></div>
+      <div><div class="l">Price feed</div><div class="v" id="r-feed">—</div></div>
+      <div><div class="l">Updated</div><div class="v" id="r-updated">—</div></div>
+    </div>
+    <p class="note">Reserve coverage goes live with the contracts. Contract source: <a href="/contracts/Hourglass.sol">Hourglass.sol</a>. Price data from GPUPerHour and GetDeploying under CC BY 4.0.</p>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Roadmap</div>
+  <div class="sec-head"><div><h2>Where we're going.</h2></div><a class="btn small" href="/roadmap">Full roadmap</a></div>
+  <div class="rm-mini">
+    <div class="card"><span class="pill done-pill">Done</span><h3>Foundation</h3><p>Live prices, site, contracts written</p></div>
+    <div class="card"><span class="pill demo">Next</span><h3>Launch</h3><p>Review, deploy, $HRGL, first series</p></div>
+    <div class="card"><span class="pill">Planned</span><h3>Real GPUs</h3><p>Provider sessions, A100 + H100</p></div>
+    <div class="card"><span class="pill">Planned</span><h3>Market</h3><p>Trading, swap-back, staking</p></div>
+    <div class="card"><span class="pill">Planned</span><h3>Scale</h3><p>More GPUs, agent API</p></div>
+  </div>
+</section>
+
+<section class="faq">
+  <div class="eyebrow">FAQ</div>
+  <h2>Questions.</h2>
+  <details><summary>What is an hour token?</summary><p>An ERC-20 token on Robinhood Chain worth one hour on a specific GPU, like hH100 for H100 hours. Each expiry is its own series, for example hH100-90.</p></details>
+  <details><summary>How is my price set?</summary><p>Today's median on-demand price for that GPU, plus a 5% markup and a forward premium: 2% for 30 days, 6% for 90 days and 12% for 180 days.</p></details>
+  <details><summary>What if GPU prices drop after I buy?</summary><p>Your hours still work at the same rate. Their resale value may fall below what you paid. That's the trade for being protected when prices rise.</p></details>
+  <details><summary>What if I don't use my hours?</summary><p>Sell them on the market any time, or after expiry swap them back to USDG at that day's market price minus 5%, capped at what was paid before markup.</p></details>
+  <details><summary>Which GPUs can I buy?</summary><p>RTX 4090, A100 80GB and H100 at launch. H200, B200 and more are tracked on the board and planned for later phases.</p></details>
+  <details><summary>Is Hourglass live?</summary><p>Yes, on Robinhood Chain mainnet: buy hour tokens with USDG and run them on real RTX 4090, A100 and H100 GPUs. On testnet everything is free to try with test USDG.</p></details>
+  <details><summary>What is $HRGL for?</summary><p>Staking it lowers your mint markup, pays you a share of markup in USDG, and gives you priority when GPUs are scarce. It isn't used to pay for hours.</p></details>
+  <details><summary>Where does the price data come from?</summary><p>GPUPerHour's Cloud GPU Price Index and GetDeploying's GPU price dataset, both published under CC BY 4.0. Hourglass takes the median of the two.</p></details>
+</section>
+
+<section class="cta-dark">
+  <div>
+    <h2>Lock your GPU price before it moves.</h2>
+    <p>Today's rate, your hours, your schedule.</p>
+    <div class="ctas" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:22px"><a class="btn primary" href="/buy">Buy hours</a><a class="btn" href="/docs">Read the docs</a></div>
+  </div>
+  <div class="art"><img src="/logo.svg" alt=""></div>
+</section>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs · Hourglass</title>
+<meta name="description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<meta property="og:title" content="Docs · Hourglass">
+<meta property="og:description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+</head>
+<body data-page="docs">
+<main><div class="wrap">
+<div class="doc">
+<div class="kicker">Docs</div>
+<h1 style="font-size:clamp(30px,4.6vw,44px)">How Hourglass works</h1>
+<p class="muted">Hourglass sells GPU time as tokens on Robinhood Chain. Each token is one hour on a specific GPU, bought in USDG at a locked price.</p>
+
+<h2>Hour tokens</h2>
+<ul>
+  <li>Each series is its own ERC-20, for example <code>hH100-90</code> for 90-day H100 hours.</li>
+  <li>1 token = 1 GPU-hour. Tokens can be sent and traded like any other token.</li>
+  <li>Launch GPUs: RTX 4090 (<code>hRTX4090</code>), A100 80GB (<code>hA100</code>) and H100 (<code>hH100</code>).</li>
+</ul>
+
+<h2>Pricing</h2>
+<p>Locked price per hour = market price × (1 + 5% markup + forward premium).</p>
+<ul>
+  <li><b>Market price:</b> the median on-demand price for that GPU across the price sources below, posted on-chain once a day.</li>
+  <li><b>Forward premium:</b> 2% for 30 days, 6% for 90 days, 12% for 180 days. Hourglass carries the price risk for longer, so longer locks cost a little more.</li>
+  <li>Each series has a cap, so Hourglass never sells more hours than its USDG reserve can cover.</li>
+</ul>
+
+<h2>Using your hours</h2>
+<ol>
+  <li>Pick a lot, the number of hours and a template (Jupyter, SSH or your own container).</li>
+  <li>Those hours lock in escrow and a GPU launches from a cloud provider.</li>
+  <li>Use is billed per started minute. When you stop, used hours are burned and the rest return to your wallet.</li>
+  <li>If no GPU is free, nothing is burned and the hours unlock.</li>
+</ol>
+
+<h2>Expiry</h2>
+<p>After a series expires, unused hours swap back to USDG at that day's market price minus a 5% fee, capped at each hour's share of the series reserve (what buyers paid, before markup). If no price has been posted for 3 days, swap-back pays the reserve share instead of waiting. Each series keeps its own reserve, so it never pays out more than it took in.</p>
+
+<h2>Price sources</h2>
+<p>Prices come from open datasets published under CC BY 4.0. Credit to their publishers:</p>
+<ul id="docs-sources"><li>Loading…</li></ul>
+<p class="note">GPUPerHour data: <a href="https://gpuperhour.com/gpu-price-index" target="_blank" rel="noopener">gpuperhour.com/gpu-price-index</a>. GetDeploying data: GetDeploying, GPU rental price history, <a href="https://getdeploying.com/gpus" target="_blank" rel="noopener">getdeploying.com/gpus</a>. Both are licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
+
+<h2>Contracts</h2>
+<p>Source: <a href="/contracts/Hourglass.sol">Hourglass.sol</a> · <a href="/contracts/README.md">deploy notes</a>. The contracts are unaudited.</p>
+
+<h2 id="risks">Risks</h2>
+<ul>
+  <li>Smart contract risk: the code is unaudited.</li>
+  <li>Supply risk: if every provider is sold out when you redeem, your session can't start until capacity frees up. Your hours stay in your wallet.</li>
+  <li>Price risk: hour tokens can trade below what you paid if GPU prices fall.</li>
+  <li>Hour tokens are prepaid compute, not an investment product.</li>
+</ul>
+
+<h2>Acceptable use</h2>
+<p>No crypto mining, no illegal content and no attacks on other systems. Sessions that break provider rules are stopped.</p>
+</div>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

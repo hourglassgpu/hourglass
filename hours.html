@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My hours · Hourglass</title>
+<meta name="description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<meta property="og:title" content="My hours · Hourglass">
+<meta property="og:description" content="Hourglass: lock today's GPU price and use the hours whenever you're ready. GPU-hour tokens on Robinhood Chain, paid in USDG.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+</head>
+<body data-page="hours">
+<main><div class="wrap">
+<div class="page-head"><div class="kicker">My hours</div><h1 style="font-size:clamp(30px,4.6vw,44px)">Your GPU hours</h1>
+<p>Every lot you hold, what you locked it at, and what the same GPU costs today.</p></div>
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card"><div class="note">Total hours</div><div class="total" id="sum-hours">0 h</div></div>
+  <div class="card"><div class="note">Value at today's price</div><div class="total" id="sum-value">$0.00</div></div>
+  <div class="card"><div class="note">Lots</div><div class="total" id="sum-lots">0</div></div>
+</div>
+<div id="holdings"><div class="card empty">Loading…</div></div>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

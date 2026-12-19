@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market · Hourglass</title>
+<meta name="description" content="Buy and sell Hourglass hour tokens for USDG on Robinhood Chain. Sell GPU hours you won't use, or buy hours from other holders.">
+<meta property="og:title" content="Market · Hourglass">
+<meta property="og:description" content="Buy and sell Hourglass hour tokens for USDG on Robinhood Chain.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+.mk-rows td{vertical-align:middle}
+.mk-buy{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.mk-buy input{width:84px;padding:7px 9px}
+.mk-mine{font-size:12px;font-weight:600;color:#b9741a}
+.mk-up{color:#1f8a4c}.mk-down{color:#c8402f}
+</style>
+</head>
+<body data-page="market">
+<main><div class="wrap">
+<div class="page-head"><div class="kicker">Market</div><h1 style="font-size:clamp(30px,4.6vw,44px)">Trade hour tokens</h1>
+<p>Sell GPU hours you won't use, or buy hours from other holders. Trades settle in USDG, wallet to wallet.</p></div>
+
+<div id="mk-live" hidden>
+  <div class="grid g2" style="grid-template-columns:.85fr 1.15fr;align-items:start">
+    <div class="card pad-lg">
+      <h3>List your hours</h3>
+      <div class="field"><label for="mk-series">Hour token</label><select id="mk-series"><option>Loading…</option></select></div>
+      <div class="field"><label for="mk-hours">Hours to sell</label><input id="mk-hours" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 5"></div>
+      <div class="field"><label for="mk-price">Price per hour (USDG)</label><input id="mk-price" type="number" min="0.000001" step="0.001" inputmode="decimal" placeholder="e.g. 4.20"></div>
+      <p class="note" id="mk-hint">Connect a wallet to see your hours.</p>
+      <button class="btn primary block" id="mk-list">List hours</button>
+      <div class="msg" id="mk-list-msg"></div>
+      <p class="note" style="margin-top:12px">Listed hours wait in the market contract until someone buys them. Cancel any time to get the rest back.</p>
+    </div>
+    <div class="card pad-lg">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">Listings</h3>
+        <label class="note" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="mk-onlymine"> Only mine</label>
+      </div>
+      <div class="table-wrap" style="margin-top:12px"><table>
+        <thead><tr><th>Token</th><th class="num">Hours</th><th class="num">Price / hr</th><th class="num">vs mint</th><th>Expires</th><th class="num">Buy</th></tr></thead>
+        <tbody id="mk-rows" class="mk-rows"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+      <div class="msg" id="mk-buy-msg"></div>
+      <p class="note" style="margin-top:12px" id="mk-foot">"vs mint" compares a listing with today's price for new hours of the same series.</p>
+    </div>
+  </div>
+</div>
+
+<div id="mk-soon">
+<div class="card table-wrap"><table>
+  <thead><tr><th>Token</th><th>GPU</th><th>Expiry</th><th class="num">Market today</th><th class="num">Mint price</th><th class="num">Expiry floor</th><th>Trading</th></tr></thead>
+  <tbody id="market-table"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+<p class="note" style="margin-top:12px">Expiry floor is the most a token can swap back for at expiry, at today's price: market minus 5%, capped at what was paid before markup. The market opens soon, and prices shown are indicative.</p>
+</div>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script src="/market.js"></script>
+</body>
+</html>
