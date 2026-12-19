@@ -110,25 +110,28 @@
     }
   });
 
-  // Mainnet pre-sale notice while GPU sessions aren't open. It goes away by itself once /api/gpu reports
-  // mainnet sessions as live (bot holds the keeper and operator roles, MAINNET_SESSIONS isn't "off").
+  // Mainnet notice if GPU sessions can't start (bot lacks its roles, or MAINNET_SESSIONS is "off").
+  // Nothing shows while /api/gpu reports mainnet sessions as live.
   if (net === "mainnet" && mainnetLive) {
     var liveKnown = null;
     try { var c = JSON.parse(sessionStorage.getItem("hg_mlive") || "null"); if (c && Date.now() - c.t < 6e5) liveKnown = c.live; } catch (e) { /* ignore */ }
     document.addEventListener("DOMContentLoaded", function () {
       var header = document.querySelector("header.top");
       if (!header || liveKnown === true) return;
-      var bar = document.createElement("div");
-      bar.className = "demo-bar";
-      bar.innerHTML = '<div class="wrap"><span class="pill demo"><span class="dot"></span>Pre-sale</span>' +
-        "<span>GPU sessions aren't live yet. Hours you buy now become usable when they launch. Unused hours swap back to USDG after expiry at that day's market price minus 5%, capped at what was paid before markup.</span>" +
-        '<a href="?net=testnet" style="font-weight:600">Try it free on testnet</a></div>';
-      header.after(bar);
-      if (liveKnown === false) return;
+      // Shown only once the status check says sessions are down, so a live site never flashes it.
+      var show = function () {
+        var bar = document.createElement("div");
+        bar.className = "demo-bar";
+        bar.innerHTML = '<div class="wrap"><span class="pill demo"><span class="dot"></span>Sessions paused</span>' +
+          "<span>New GPU sessions are paused right now. Your hours are safe in your wallet and still tradable. Unused hours swap back to USDG after expiry at that day's market price minus 5%, capped at what was paid before markup.</span>" +
+          '<a href="?net=testnet" style="font-weight:600">Try it free on testnet</a></div>';
+        header.after(bar);
+      };
+      if (liveKnown === false) return show();
       fetch("/api/gpu?action=status&net=mainnet").then(function (r) { return r.json(); }).then(function (g) {
         var live = !!(g && g.live);
         try { sessionStorage.setItem("hg_mlive", JSON.stringify({ t: Date.now(), live: live })); } catch (e) { /* ignore */ }
-        if (live) bar.remove();
+        if (!live) show();
       }).catch(function () {});
     });
   }
