@@ -17,8 +17,8 @@ const evm = require("./evm");
 const NETWORKS = {
   mainnet: { name: "mainnet", tag: "mainnet", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
     hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
-  testnet: { name: "testnet", tag: "testnet", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
-    hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e" },
+  testnet: { name: "testnet", tag: "testnet-v3", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+    hourglass: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", usdg: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E" },
 };
 // Contract GPU ids 0..4. H200 and B200 need a v3 contract.
 const GPUS = [{ key: "rtx4090", name: "RTX 4090" }, { key: "a100", name: "A100 80GB" }, { key: "h100", name: "H100" },

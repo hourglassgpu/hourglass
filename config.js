@@ -22,12 +22,12 @@
       CHAIN_NAME: "Robinhood Chain Testnet",
       RPC_URL: "https://rpc.testnet.chain.robinhood.com",
       EXPLORER: "https://explorer.testnet.chain.robinhood.com",
-      USDG_ADDRESS: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e",      // test USDG (MockUSDG)
-      HOURGLASS_ADDRESS: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", // deployed 2026-12-16
-      HOURGLASS_VERSION: 1,
+      USDG_ADDRESS: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E",      // test USDG (MockUSDG) for v3; v1 used 0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e
+      HOURGLASS_ADDRESS: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", // v3, deployed 2026-12-19 (v1 0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD still runs for its hours)
+      HOURGLASS_VERSION: 3,
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16
       EXPIRY_FEE_BPS: 500,
-      MARKET_ADDRESS: "0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF", // HourMarket (v1/v2-compatible), deployed 2026-12-18
+      MARKET_ADDRESS: "", // v3 market not deployed yet (the v1 market 0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF stays with v1)
     },
   };
 

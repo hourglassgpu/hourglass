@@ -13,7 +13,8 @@ const NETS = {
     name: "testnet", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", keyEnv: "KEEPER_KEY_TESTNET",
     usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e",
     deployments: [
-      { version: 3, tag: "testnet-v3", hourglass: "", market: "" },
+      // v3 deployed 2026-12-19 with its own test USDG
+      { version: 3, tag: "testnet-v3", hourglass: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", market: "", usdg: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E" },
       { version: 1, tag: "testnet", hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", market: "0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF" },
     ],
   },
@@ -32,7 +33,7 @@ const chainOf = (u) => NETS[u.searchParams.get("net")] || NETS.testnet;
 const liveOf = (chain) => chain.deployments.filter((d) => isAddr(d.hourglass));
 const view = (chain, d, i) => {
   const { deployments, ...c } = chain;
-  return { ...c, hourglass: d.hourglass, market: d.market || "", version: d.version, tag: d.tag, current: i === 0 };
+  return { ...c, usdg: d.usdg || c.usdg, hourglass: d.hourglass, market: d.market || "", version: d.version, tag: d.tag, current: i === 0 };
 };
 
 // One contract: ?hg=0x… if it's listed, else the current one.

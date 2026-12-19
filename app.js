@@ -461,6 +461,7 @@
 
     const gpuSeg = $("#gpu-seg"), termSeg = $("#term-seg"), hoursIn = $("#hours"), out = $("#buy-msg");
     gpuSeg.innerHTML = GPUS.map((g) => `<button data-k="${g.key}">${g.name}<small>${usd(marketPrice(g.key))}/hr today</small></button>`).join("");
+    if (GPUS.length > 3) { gpuSeg.style.gridAutoFlow = "row"; gpuSeg.style.gridTemplateColumns = "repeat(auto-fit, minmax(104px, 1fr))"; }
 
     function liveOptions() { return chainSeries.filter((s) => s.gpuKey === gpu.key && s.active && s.expiry > Date.now()); }
     function renderTerms() {
