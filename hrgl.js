@@ -32,6 +32,13 @@
     $("#tk-circ").textContent = fmt(t.circulating);
     $("#tk-circ").title = full(t.circulating) + " HRGL";
     $("#tk-holders").textContent = t.holders != null ? t.holders.toLocaleString("en-US") : "\u2014";
+    if (t.holders == null) {
+      // the server couldn't reach the explorer: ask it from the browser instead
+      fetch("https://robinhoodchain.blockscout.com/api/v2/tokens/" + CA).then(function (r) { return r.json(); }).then(function (j) {
+        var n = parseInt(j && j.holders_count, 10);
+        if (isFinite(n)) $("#tk-holders").textContent = n.toLocaleString("en-US");
+      }).catch(function () {});
+    }
     if (t.links) { $("#tk-link").href = t.links.token; $("#tk-holders-link").href = t.links.holders; $("#tk-burn-link").href = t.links.burn; }
     var d = new Date(t.updatedAt);
     $("#tk-note").textContent = "Supply and burned from the token contract, holders from Blockscout. Updated " +

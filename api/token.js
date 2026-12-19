@@ -20,9 +20,9 @@ async function rpc(calls) {
 
 async function holders() {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 5000);
+  const t = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const r = await fetch(`${EXPLORER}/api/v2/tokens/${HRGL}`, { signal: ctrl.signal, headers: { accept: "application/json" } });
+    const r = await fetch(`${EXPLORER}/api/v2/tokens/${HRGL}`, { signal: ctrl.signal, headers: { accept: "application/json", "user-agent": "hourglass-site/1.0 (+https://hourglassgpu.com)" } });
     if (!r.ok) return null;
     const j = await r.json();
     const n = parseInt(j.holders_count || j.holders, 10);
