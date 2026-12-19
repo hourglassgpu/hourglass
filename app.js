@@ -565,10 +565,10 @@
           const j = await r.json();
           if (r.ok && Array.isArray(j.series) && j.series.every((s) => s.balance != null)) {
             const rows = j.series.filter((s) => s.balance > 0).map((s) => ({ symbol: s.symbol, gpu: gpuOf(s.gpu).key,
-              hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id }));
+              hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id, token: s.token }));
             // Hours on an older Hourglass contract still work: they can be used on a GPU and swapped back.
             (j.older || []).forEach((o) => (o.series || []).filter((s) => s.balance > 0).forEach((s) => rows.push({ symbol: s.symbol,
-              gpu: gpuOf(s.gpu).key, hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id, hg: o.hourglass })));
+              gpu: gpuOf(s.gpu).key, hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id, hg: o.hourglass, token: s.token })));
             table(rows);
             return;
           }
@@ -577,7 +577,7 @@
         const bals = await Promise.all(all.map((s) => call(s.token, SEL.balanceOf + addrArg(W.addr))
           .then((h) => Number(big(words(h)[0])) / 1e18).catch(() => 0)));
         const rows = [];
-        all.forEach((s, i) => { if (bals[i] > 0) rows.push({ symbol: s.symbol, gpu: s.gpuKey, hours: bals[i], perHour: null, expiry: s.expiry, seriesId: s.id }); });
+        all.forEach((s, i) => { if (bals[i] > 0) rows.push({ symbol: s.symbol, gpu: s.gpuKey, hours: bals[i], perHour: null, expiry: s.expiry, seriesId: s.id, token: s.token }); });
         table(rows);
       } else table(lots());
     }
@@ -589,17 +589,34 @@
       $("#sum-value").textContent = usd(value, 2);
       $("#sum-lots").textContent = rows.length;
       box.innerHTML = `<div class="card table-wrap"><table><thead><tr><th>Token</th><th>GPU</th><th class="num">Hours</th><th class="num">Locked price</th><th class="num">Today</th><th>Expires</th><th></th></tr></thead><tbody>
-        ${rows.map((r) => {
+        ${rows.map((r, i) => {
           const g = GPU_LIST.find((x) => x.key === r.gpu) || GPU_LIST[0];
           const left = daysLeft(r.expiry), expired = left <= 0;
           return `<tr><td class="mono">${esc(r.symbol)}${r.hg ? ' <span class="tag" title="Bought on the earlier Hourglass contract. It still works the same way.">earlier contract</span>' : ""}</td><td>${g.name}</td><td class="num">${hrs(r.hours)}</td>
             <td class="num">${r.perHour ? usd(r.perHour) : "—"}</td><td class="num">${usd(marketPrice(g.key))}</td>
             <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">(${left}d)</span>`}</td>
             <td style="text-align:right;white-space:nowrap">${expired
-              ? `<button class="btn small" disabled title="Swap-back opens at launch">Swap back</button>`
+              ? (LIVE && r.token ? `<button class="btn small primary" data-swap="${i}">Swap back to USDG</button>` : `<button class="btn small" disabled title="Not available in demo mode">Swap back</button>`)
               : `<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
         }).join("")}</tbody></table></div>
-        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit.</p>`;
+        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup.</p>`;
+      // Swap expired hours back to USDG: the whole balance of that series, read exactly from the chain.
+      $$("[data-swap]", box).forEach((b) => (b.onclick = async () => {
+        const r = rows[Number(b.dataset.swap)];
+        const label = b.textContent;
+        b.disabled = true; b.textContent = "Confirm in wallet…";
+        try {
+          const raw = big(words(await call(r.token, SEL.balanceOf + addrArg(W.addr)))[0]);
+          if (raw <= 0n) throw new Error("No hours left in " + r.symbol);
+          await sendTx(r.hg || C.HOURGLASS_ADDRESS, SEL.swapExpired + u256(r.seriesId) + u256(raw));
+          toast(`Swapped ${r.symbol} back to USDG`);
+          setTimeout(draw, 1500);
+        } catch (e) {
+          const m = (e && e.message) || "Transaction failed";
+          toast(/price stale/i.test(m) ? "Price update pending for this GPU. Try again later." : m);
+          b.disabled = false; b.textContent = label;
+        }
+      }));
     }
     document.addEventListener("hg:wallet", draw);
     draw();
