@@ -17,21 +17,16 @@
 <body data-page="stake">
 <main><div class="wrap">
 <div class="page-head"><div class="kicker">Stake</div><h1 style="font-size:clamp(30px,4.6vw,44px)">Stake $HRGL</h1>
-<p>Staking cuts your markup, pays you a share of every mint in USDG, and puts you first in line when GPUs are scarce.</p></div>
+<p>Staking is the next thing we're building. Here is what it will do. The exact numbers are published with the contract.</p></div>
 <div class="grid g2" style="grid-template-columns:1.25fr .75fr;align-items:start">
-  <div class="card table-wrap"><table>
-    <thead><tr><th>Tier</th><th class="num">$HRGL staked</th><th class="num">Mint markup</th><th>Priority access</th></tr></thead>
-    <tbody>
-      <tr><td>Base</td><td class="num">0</td><td class="num">15%</td><td>No</td></tr>
-      <tr><td>Second</td><td class="num">Set at launch</td><td class="num">12%</td><td>No</td></tr>
-      <tr><td>Third</td><td class="num">Set at launch</td><td class="num">9%</td><td>Yes</td></tr>
-      <tr><td><b class="grad">Top</b></td><td class="num">Set at launch</td><td class="num">6%</td><td>First in line</td></tr>
-    </tbody></table>
-    <p class="note" style="margin-top:12px">30% of all mint markup goes to stakers, paid in USDG. Longer locks count as a higher tier.</p></div>
+  <div class="card pad-lg">
+    <h3>The plan</h3>
+    <ul class="rm-list"><li>Lower mint markup than the standard 5%, by tier</li><li>A share of markup paid to stakers in USDG</li><li>Priority when GPUs are scarce</li></ul>
+    <p class="note" style="margin-top:12px">Tiers, stake amounts and the fee share are set in the staking contract. It will be tested on testnet first, then shipped to mainnet, the same way as the hour market. Its code will be public on <a href="https://github.com/hourglassgpu/hourglass" target="_blank" rel="noopener">GitHub</a>.</p></div>
   <div class="card pad-lg">
     <h3>Stake</h3>
     <div class="field"><label for="stake-amt">Amount</label><input id="stake-amt" type="number" placeholder="0" disabled></div>
-    <button class="btn primary block" disabled>Staking opens at $HRGL launch</button>
+    <button class="btn primary block" disabled>Staking is in development</button>
     <div style="margin-top:18px"><label>$HRGL contract</label><div id="ca-box"></div></div>
   </div>
 </div>
