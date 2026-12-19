@@ -22,6 +22,20 @@
     };
   }
 
+  // Price chart: DexScreener embed of the main HRGL/ETH Uniswap pool, in the site's light or dark theme
+  var POOL = "0x2a1bc632df158e45e2117bb54f732ef6010442f47dba60236384eb892ac10869";
+  var chart = $("#tk-chart"), lastTheme = "";
+  var setChart = function () {
+    if (!chart) return;
+    var dark = document.documentElement.dataset.theme === "dark";
+    var th = dark ? "dark" : "light";
+    if (th === lastTheme) return;
+    lastTheme = th;
+    chart.src = "https://dexscreener.com/robinhood/" + POOL + "?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=" + th + "&theme=" + th + "&chartStyle=1&chartType=usd&interval=60";
+  };
+  setChart();
+  if (window.MutationObserver) new MutationObserver(setChart).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
   fetch("/api/token").then(function (r) { return r.json(); }).then(function (t) {
     if (!t || t.error) throw new Error((t && t.error) || "unavailable");
     $("#tk-supply").textContent = fmt(t.totalSupply);
