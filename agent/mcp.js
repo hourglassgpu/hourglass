@@ -2,25 +2,40 @@
 // Hourglass MCP server: gives an AI agent tools to buy GPU hours and run GPU sessions.
 // No dependencies, Node 18+. Speaks MCP over stdio (newline-delimited JSON-RPC 2.0).
 //
+// One-line install (no clone needed):  npx -y https://hourglassgpu.com/mcp.tgz
+//
 // Environment:
-//   HOURGLASS_AGENT_KEY       the agent's own wallet key (required). Fund it with only the budget you'll risk.
-//   HOURGLASS_MAX_SPEND_USDG  the most this server may spend on hours while it runs (required)
+//   HOURGLASS_AGENT_KEY       the agent's own wallet key. Fund it with only the budget you'll risk.
+//                             Leave it out for read-only mode: prices and quotes work, nothing can be bought.
+//   HOURGLASS_MAX_SPEND_USDG  the most this server may spend on hours while it runs (required with a key)
 //   HOURGLASS_NETWORK         "testnet" (default) or "mainnet"
 //
 // Example client config:
-//   { "mcpServers": { "hourglass": { "command": "node", "args": ["/path/to/agent/mcp.js"],
+//   { "mcpServers": { "hourglass": { "command": "npx", "args": ["-y", "https://hourglassgpu.com/mcp.tgz"],
 //       "env": { "HOURGLASS_AGENT_KEY": "0x…", "HOURGLASS_MAX_SPEND_USDG": "20", "HOURGLASS_NETWORK": "testnet" } } } }
-const { HourglassAgent } = require("./hourglass");
+const { HourglassAgent, newAgentKey, GPUS } = require("./hourglass");
 
+const VERSION = "0.2.0";
 const log = (...a) => process.stderr.write(a.join(" ") + "\n");
+const network = process.env.HOURGLASS_NETWORK || "testnet";
+const hasKey = String(process.env.HOURGLASS_AGENT_KEY || "").trim() !== "";
 let agent = null, setupError = null;
 try {
-  agent = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: process.env.HOURGLASS_NETWORK || "testnet",
-    maxSpendUsdg: process.env.HOURGLASS_MAX_SPEND_USDG == null || process.env.HOURGLASS_MAX_SPEND_USDG === "" ? NaN : Number(process.env.HOURGLASS_MAX_SPEND_USDG) });
-  log(`Hourglass MCP: ${agent.net.name}, agent wallet ${agent.address}, budget ${process.env.HOURGLASS_MAX_SPEND_USDG} USDG`);
+  if (hasKey) {
+    agent = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network,
+      maxSpendUsdg: process.env.HOURGLASS_MAX_SPEND_USDG == null || process.env.HOURGLASS_MAX_SPEND_USDG === "" ? NaN : Number(process.env.HOURGLASS_MAX_SPEND_USDG) });
+    log(`Hourglass MCP ${VERSION}: ${agent.net.name}, agent wallet ${agent.address}, budget ${process.env.HOURGLASS_MAX_SPEND_USDG} USDG`);
+  } else {
+    // Read-only: a throwaway key that never holds funds, with a zero budget. Only catalog and quote are offered.
+    agent = new HourglassAgent({ privateKey: newAgentKey().privateKey, network, maxSpendUsdg: 0 });
+    log(`Hourglass MCP ${VERSION}: ${agent.net.name}, read-only (set HOURGLASS_AGENT_KEY to buy and run GPUs)`);
+  }
 } catch (e) { setupError = e.message; log("Hourglass MCP setup error:", setupError); }
+const READ_ONLY_TOOLS = ["hourglass_catalog", "hourglass_quote"];
+const READ_ONLY_MSG = "Read-only mode: this server has no agent wallet. Set HOURGLASS_AGENT_KEY (a wallet of the agent's own, " +
+  "funded with only what you'll risk) and HOURGLASS_MAX_SPEND_USDG to buy hours and run GPUs. See https://hourglassgpu.com/agents";
 
-const gpuArg = { type: "string", enum: ["rtx4090", "a100", "h100"], description: "GPU model" };
+const gpuArg = { type: "string", enum: GPUS.map((g) => g.key), description: "GPU model (H200 and B200 run on mainnet only)" };
 const daysArg = { type: "integer", enum: [30, 90, 180], description: "Series length in days. Omit to use the open series that expires soonest." };
 const TOOLS = [
   { name: "hourglass_catalog", description: "List every Hourglass GPU-hour series: GPU, days, today's price per hour in USDG, hours left and whether it's open.",
@@ -56,15 +71,17 @@ async function handle(m) {
   const fail = (code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
   if (method === "initialize") {
     return ok({ protocolVersion: (params && params.protocolVersion) || "2025-06-18", capabilities: { tools: {} },
-      serverInfo: { name: "hourglass", version: "0.1.0" },
-      instructions: "Hourglass sells prepaid GPU hours on Robinhood Chain, paid in USDG. Quote before buying, always pass a max cost, and stop sessions when the work is done." });
+      serverInfo: { name: "hourglass", version: VERSION },
+      instructions: "Hourglass sells prepaid GPU hours on Robinhood Chain, paid in USDG. Quote before buying, always pass a max cost, and stop sessions when the work is done." +
+        (hasKey ? "" : " This server is read-only: it can list prices and quote, but not buy or run GPUs.") });
   }
   if (method === "ping") return ok({});
-  if (method === "tools/list") return ok({ tools: TOOLS.map(({ run, ...t }) => t) });
+  if (method === "tools/list") return ok({ tools: TOOLS.filter((t) => hasKey || READ_ONLY_TOOLS.includes(t.name)).map(({ run, ...t }) => t) });
   if (method === "tools/call") {
     const t = TOOLS.find((x) => x.name === (params && params.name));
     if (!t) return fail(-32602, `Unknown tool ${params && params.name}`);
     if (setupError) return ok({ content: [{ type: "text", text: `Not set up: ${setupError}` }], isError: true });
+    if (!hasKey && !READ_ONLY_TOOLS.includes(t.name)) return ok({ content: [{ type: "text", text: READ_ONLY_MSG }], isError: true });
     try {
       const out = await t.run((params && params.arguments) || {});
       return ok({ content: [{ type: "text", text: JSON.stringify(out, null, 2) }] });

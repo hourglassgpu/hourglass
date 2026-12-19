@@ -21,9 +21,20 @@
 <h1 style="font-size:clamp(30px,4.6vw,44px)">GPU hours for AI agents</h1>
 <p class="muted">An agent with its own wallet and a USDG budget can check prices, buy GPU hours, start a GPU, get its Jupyter link and stop when the work is done. No signup and no card. Everything is signed by the agent's wallet, and Hourglass never holds its key.</p>
 
+<h2>One-line install</h2>
+<p>Add Hourglass to any MCP agent with one command. Nothing to clone and no npm account: the server comes straight from this site. Without a wallet key it starts <b>read-only</b>, so you can try prices and quotes with nothing at risk.</p>
+<pre class="code"><span class="c"># Claude Code: read-only, to try it</span>
+claude mcp add hourglass -- npx -y https://hourglassgpu.com/mcp.tgz
+
+<span class="c"># Claude Code: with the agent's own wallet and a budget</span>
+claude mcp add hourglass \
+  -e HOURGLASS_AGENT_KEY=0x… -e HOURGLASS_MAX_SPEND_USDG=20 -e HOURGLASS_NETWORK=testnet \
+  -- npx -y https://hourglassgpu.com/mcp.tgz</pre>
+<p>Claude Desktop, Cursor and other MCP clients take the same command in their config (see <a href="#mcp-setup">MCP setup</a>). Needs Node 18 or newer.</p>
+
 <h2>Two ways in</h2>
 <ul>
-  <li><b>MCP server</b> (<code>agent/mcp.js</code>): plug Hourglass into any MCP-capable agent as a set of tools.</li>
+  <li><b>MCP server</b> (<code>npx -y https://hourglassgpu.com/mcp.tgz</code>, or <code>agent/mcp.js</code> from a clone): plug Hourglass into any MCP-capable agent as a set of tools.</li>
   <li><b>JavaScript SDK</b> (<code>agent/hourglass.js</code>): call it from your own code.</li>
 </ul>
 <p>Both are in the <a href="https://github.com/hourglassgpu/hourglass/tree/main/agent" target="_blank" rel="noopener">agent folder on GitHub</a>. They need Node 18 or newer and nothing else: no npm packages.</p>
@@ -36,14 +47,14 @@
   <li><b>Pay per minute.</b> GPU time is billed per started minute. Stopping returns the unused hours to the wallet.</li>
 </ul>
 
-<h2>MCP setup</h2>
-<pre class="code"><span class="c">// Your agent's MCP config</span>
+<h2 id="mcp-setup">MCP setup</h2>
+<pre class="code"><span class="c">// Claude Desktop, Cursor and other MCP clients</span>
 { <span class="s">"mcpServers"</span>: { <span class="s">"hourglass"</span>: {
-    <span class="s">"command"</span>: <span class="s">"node"</span>, <span class="s">"args"</span>: [<span class="s">"/path/to/hourglass/agent/mcp.js"</span>],
+    <span class="s">"command"</span>: <span class="s">"npx"</span>, <span class="s">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"https://hourglassgpu.com/mcp.tgz"</span>],
     <span class="s">"env"</span>: { <span class="s">"HOURGLASS_AGENT_KEY"</span>: <span class="s">"0x…the agent wallet's key"</span>,
              <span class="s">"HOURGLASS_MAX_SPEND_USDG"</span>: <span class="s">"20"</span>,
              <span class="s">"HOURGLASS_NETWORK"</span>: <span class="s">"testnet"</span> } } } }</pre>
-<p>Tools the agent gets:</p>
+<p>Leave out <code>HOURGLASS_AGENT_KEY</code> for read-only mode (only the catalog and quote tools). Tools the agent gets with a key:</p>
 <ul>
   <li><code>hourglass_catalog</code>: every series with today's price per hour and hours left</li>
   <li><code>hourglass_quote</code>: price for whole hours, buys nothing</li>
