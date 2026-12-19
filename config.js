@@ -10,11 +10,11 @@
       RPC_URL: "https://rpc.mainnet.chain.robinhood.com",
       EXPLORER: "https://robinhoodchain.blockscout.com",
       USDG_ADDRESS: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
-      HOURGLASS_ADDRESS: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", // v2, deployed 2026-12-17 (v1 was 0x156B20f50051f0D49B53F20F1722A65bcAc92840)
-      HOURGLASS_VERSION: 2,    // 3 and up sells H200 and B200 too
+      HOURGLASS_ADDRESS: "0x9486A0d8cae28105d0E115Ec659DBA7152A69282", // v3, deployed 2026-12-19 (v2 0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E still runs for its hours; v1 was 0x156B20f50051f0D49B53F20F1722A65bcAc92840)
+      HOURGLASS_VERSION: 3,    // 3 and up sells H200 and B200 too
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16; must match the contract
       EXPIRY_FEE_BPS: 500,
-      MARKET_ADDRESS: "0xAd488e6A54c96c27EB1570B10480B2f0117B09a8", // HourMarket, deployed 2026-12-18; empty = Market page shows indicative prices
+      MARKET_ADDRESS: "", // v3 market not deployed yet (the v2 market 0xAd488e6A54c96c27EB1570B10480B2f0117B09a8 stays with v2); empty = Market page shows indicative prices
     },
     testnet: {
       CHAIN_ID: 46630,
@@ -141,7 +141,7 @@
       var bar = document.createElement("div");
       bar.className = "demo-bar";
       bar.innerHTML = '<div class="wrap"><span class="pill demo"><span class="dot"></span>Testnet</span>' +
-        "<span>You're on Robinhood Chain Testnet. Purchases use test USDG and nothing here is real money. Real RTX 4090 sessions are in testing.</span>" +
+        "<span>You're on Robinhood Chain Testnet. Purchases use test USDG and nothing here is real money. Real RTX 4090 sessions on testnet; H200 and B200 run on mainnet.</span>" +
         (mainnetLive ? '<a href="?net=mainnet" style="font-weight:600">Switch to mainnet</a>' : "") + "</div>";
       header.after(bar);
     });

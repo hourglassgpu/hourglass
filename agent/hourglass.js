@@ -15,8 +15,8 @@ const evm = require("./evm");
 
 // `tag` names the contract in the messages a session's owner signs (see api/_lib/nets.js on the site).
 const NETWORKS = {
-  mainnet: { name: "mainnet", tag: "mainnet", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
-    hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
+  mainnet: { name: "mainnet", tag: "mainnet-v3", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+    hourglass: "0x9486A0d8cae28105d0E115Ec659DBA7152A69282", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
   testnet: { name: "testnet", tag: "testnet-v3", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
     hourglass: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", usdg: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E" },
 };

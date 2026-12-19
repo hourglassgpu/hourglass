@@ -98,7 +98,7 @@
           </div></div>
         <div><h4>Product</h4><a href="/buy">Buy hours</a><a href="/hours">My hours</a><a href="/sessions">Sessions</a><a href="/market">Market</a></div>
         <div><h4>Project</h4><a href="/stake">Stake $HRGL</a><a href="/roadmap">Roadmap</a><a href="/docs">Docs</a><a href="/docs#risks">Risks</a></div>
-        <div><h4>Developers</h4><a href="/api/prices">Price API</a><a href="/contracts/Hourglass.sol">Contract source</a><a href="/contracts/README.md">Deploy notes</a></div>
+        <div><h4>Developers</h4><a href="/api/prices">Price API</a><a href="/contracts/HourglassV3.sol">Contract source</a><a href="/contracts/README.md">Deploy notes</a></div>
       </div>
       <div class="legal"><span>Price data: <a href="https://gpuperhour.com/gpu-price-index" target="_blank" rel="noopener">GPUPerHour</a> and
       <a href="https://getdeploying.com/gpus" target="_blank" rel="noopener">GetDeploying</a>, used under
@@ -314,7 +314,7 @@
         rows: [["ok", "Price feed age", "5 h"], ["warn", "Series cap", "380 of 500 h sold"], ["ok", "Reserve coverage", "118%"]],
         res: ["reduced", "Reduced to 120 h"] },
       { req: "Lock 50 B200 hours", sub: "90-day series", gpu: "b200", hours: 50, term: 1,
-        rows: [["ok", "Price feed age", "2 h"], ["bad", "Series open", "Tracked only"], ["ok", "Reserve coverage", "112%"]],
+        rows: [["ok", "Price feed age", "2 h"], ["ok", "Series cap", "60 of 500 h sold"], ["bad", "Price moved", "over your max cost"]],
         res: ["declined", "Declined"] },
     ];
     let exI = 0;
