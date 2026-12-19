@@ -14,7 +14,7 @@ const NETS = {
     usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e",
     deployments: [
       // v3 deployed 2026-12-19 with its own test USDG
-      { version: 3, tag: "testnet-v3", hourglass: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", market: "", usdg: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E" },
+      { version: 3, tag: "testnet-v3", hourglass: "0x8ce39Aa5be873574aceD63Ca3Bf7E01597A890A8", market: "0x1C14724F306721b23378126750eD5d08E2C490c1", usdg: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E" },
       { version: 1, tag: "testnet", hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", market: "0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF" },
     ],
   },

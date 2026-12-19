@@ -27,7 +27,7 @@
       HOURGLASS_VERSION: 3,
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16
       EXPIRY_FEE_BPS: 500,
-      MARKET_ADDRESS: "", // v3 market not deployed yet (the v1 market 0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF stays with v1)
+      MARKET_ADDRESS: "0x1C14724F306721b23378126750eD5d08E2C490c1", // HourMarket for v3, deployed 2026-12-19 (the v1 market 0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF stays with v1)
     },
   };
 
