@@ -1,0 +1,239 @@
+// Hourglass agent SDK: lets a program (or an AI agent) buy GPU hours and run GPU sessions on its own.
+// No dependencies, Node 18+. The agent holds its own wallet key; nothing is custodied by Hourglass.
+//
+//   const { HourglassAgent } = require("./hourglass");
+//   const agent = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: "mainnet", maxSpendUsdg: 20 });
+//   const q = await agent.quote({ gpu: "h100", days: 30, hours: 2 });
+//   await agent.buy({ gpu: "h100", days: 30, hours: 2, maxCostUsdg: 10 });
+//   const s = await agent.startGpu({ gpu: "h100", days: 30, hours: 1 });
+//   const a = await agent.waitForAccess(s.sessionId);   // { jupyterUrl, password, ssh }
+//   await agent.stop(s.sessionId);
+//
+// Safety: maxSpendUsdg caps what this agent object may spend on hours in total, every buy also passes a
+// max cost to the contract, and the wallet itself should only ever hold the budget you're willing to lose.
+const evm = require("./evm");
+
+const NETWORKS = {
+  mainnet: { name: "mainnet", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+    hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
+  testnet: { name: "testnet", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+    hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e" },
+};
+const GPUS = [{ key: "rtx4090", name: "RTX 4090" }, { key: "a100", name: "A100 80GB" }, { key: "h100", name: "H100" }];
+
+const sel = (sig) => "0x" + evm.keccak256(Buffer.from(sig)).subarray(0, 4).toString("hex");
+const topic = (sig) => "0x" + evm.keccak256(Buffer.from(sig)).toString("hex");
+const SEL = {
+  seriesCount: sel("seriesCount()"), series: sel("series(uint256)"), quote: sel("quote(uint256)"),
+  mint2: sel("mint(uint256,uint256)"), mint3: sel("mint(uint256,uint256,uint256)"),
+  startSession: sel("startSession(uint256,uint256)"), symbol: sel("symbol()"),
+  balanceOf: sel("balanceOf(address)"), allowance: sel("allowance(address,address)"), approve: sel("approve(address,uint256)"),
+};
+const SESSION_STARTED = topic("SessionStarted(uint256,address,uint256,uint256)");
+
+const pad = (h) => String(h).replace(/^0x/, "").padStart(64, "0");
+const u256 = (n) => pad(BigInt(n).toString(16));
+const words = (h) => ((h || "").replace(/^0x/, "").match(/.{64}/g) || []);
+const big = (w) => BigInt("0x" + (w || "0"));
+const addrOf = (w) => evm.checksum("0x" + String(w).slice(24));
+const usdgOf = (raw) => Number(raw) / 1e6;
+const toUsdgRaw = (usd) => BigInt(Math.round(Number(usd) * 1e6));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function decodeString(hex) {
+  const h = (hex || "").replace(/^0x/, "");
+  const len = parseInt(h.slice(64, 128), 16) || 0;
+  return Buffer.from(h.slice(128, 128 + len * 2), "hex").toString("utf8");
+}
+function gpuIndex(gpu) {
+  if (typeof gpu === "number") return gpu;
+  const g = String(gpu || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const i = GPUS.findIndex((x) => x.key === g || x.name.toLowerCase().replace(/[^a-z0-9]/g, "") === g || g.startsWith(x.key));
+  if (i < 0) throw new Error(`Unknown GPU "${gpu}". Use one of: ${GPUS.map((x) => x.key).join(", ")}.`);
+  return i;
+}
+
+class HourglassAgent {
+  constructor({ privateKey, network = "testnet", maxSpendUsdg, site, rpc } = {}) {
+    const k = String(privateKey || "").trim();
+    if (!/^(0x)?[0-9a-fA-F]{64}$/.test(k)) throw new Error("privateKey must be a 32-byte hex key for the agent's own wallet.");
+    if (!(Number(maxSpendUsdg) >= 0)) throw new Error("Set maxSpendUsdg: the most this agent may spend on hours, in USDG.");
+    if (!NETWORKS[network]) throw new Error('network must be "mainnet" or "testnet".');
+    this.net = { ...NETWORKS[network], ...(site ? { site } : {}), ...(rpc ? { rpc } : {}) };
+    this.key = k.startsWith("0x") ? k : "0x" + k;
+    this.address = evm.privToAddress(this.key);
+    this.maxSpendRaw = toUsdgRaw(maxSpendUsdg);
+    this.spentRaw = 0n;
+    this._nonce = null;
+  }
+
+  // ─── Chain helpers ───
+  _rpc(method, params) { return evm.rpc(this.net.rpc, method, params); }
+  _call(to, data) { return this._rpc("eth_call", [{ to, data }, "latest"]); }
+  async _send(to, data) {
+    if (this._nonce == null) this._nonce = BigInt(await this._rpc("eth_getTransactionCount", [this.address, "pending"]));
+    const gp = BigInt(await this._rpc("eth_gasPrice", []));
+    const est = BigInt(await this._rpc("eth_estimateGas", [{ from: this.address, to, data }]));
+    const tx = evm.signTx({ nonce: this._nonce, gasPrice: (gp * 125n) / 100n + 1n, gas: (est * 130n) / 100n + 10000n, to, data, chainId: this.net.chainId }, this.key);
+    const hash = await this._rpc("eth_sendRawTransaction", [tx.raw]);
+    this._nonce += 1n;
+    return this._wait(hash);
+  }
+  async _wait(hash, timeoutMs = 120000) {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const r = await this._rpc("eth_getTransactionReceipt", [hash]).catch(() => null);
+      if (r) {
+        if (r.status !== "0x1") { this._nonce = null; throw new Error(`Transaction ${hash} failed on-chain.`); }
+        return r;
+      }
+      await sleep(1500);
+    }
+    this._nonce = null;
+    throw new Error(`Transaction ${hash} was not mined within ${timeoutMs / 1000} s.`);
+  }
+  _signMessage(text) {
+    const { r, s, recovery } = evm.sign(evm.hashMessage(text), this.key);
+    return "0x" + pad(r.toString(16)) + pad(s.toString(16)) + (27 + recovery).toString(16);
+  }
+  async _api(path, body) {
+    const url = `${this.net.site}${path}${path.includes("?") ? "&" : "?"}net=${this.net.name}`;
+    const r = await fetch(url, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; e.body = j; throw e; }
+    return j;
+  }
+
+  // ─── Read ───
+  /** Every series: GPU, expiry, today's price per hour, hours left to sell, and whether it's open. */
+  async catalog() {
+    const count = Number(big(words(await this._call(this.net.hourglass, SEL.seriesCount))[0]));
+    const now = Math.floor(Date.now() / 1000);
+    const out = [];
+    for (let id = 0; id < count; id++) {
+      const [sRaw, qRaw] = await Promise.all([this._call(this.net.hourglass, SEL.series + u256(id)),
+        this._call(this.net.hourglass, SEL.quote + u256(id)).catch(() => null)]);
+      const w = words(sRaw);
+      const token = addrOf(w[0]);
+      const symbol = decodeString(await this._call(token, SEL.symbol).catch(() => ""));
+      const expiry = Number(big(w[3]));
+      const cap = Number(big(w[4])), sold = Number(big(w[5]));
+      const gpu = Number(big(w[1]));
+      out.push({ seriesId: id, symbol, token, gpu: (GPUS[gpu] || {}).key, gpuName: (GPUS[gpu] || {}).name, v2: w.length >= 11,
+        days: Number((symbol.match(/-(\d+)$/) || [])[1]) || null, expiry, expiresInDays: Math.max(0, Math.round((expiry - now) / 86400)),
+        pricePerHourUsdg: qRaw ? usdgOf(big(words(qRaw)[0])) : null, quoteRaw: qRaw ? big(words(qRaw)[0]) : null,
+        hoursLeft: Math.max(0, cap - sold), open: big(w[7]) === 1n && expiry > now });
+    }
+    return out;
+  }
+  async _series({ gpu, days, seriesId }) {
+    const all = await this.catalog();
+    if (seriesId != null) { const s = all[seriesId]; if (!s) throw new Error(`No series ${seriesId}.`); return s; }
+    const g = GPUS[gpuIndex(gpu)].key;
+    const open = all.filter((s) => s.gpu === g && s.open && (days == null || s.days === Number(days)));
+    if (!open.length) throw new Error(`No open ${g} series${days ? ` for ${days} days` : ""}.`);
+    return open.sort((a, b) => a.expiry - b.expiry)[0];
+  }
+  /** Price for whole hours of one series (picked by gpu + days, or seriesId). Nothing is bought. */
+  async quote({ gpu, days, seriesId, hours = 1 }) {
+    const s = await this._series({ gpu, days, seriesId });
+    const h = Number(hours);
+    if (!Number.isInteger(h) || h < 1) throw new Error("hours must be a whole number, 1 or more.");
+    if (s.quoteRaw == null) throw new Error(`No price for ${s.symbol} right now (the price feed may be stale).`);
+    return { seriesId: s.seriesId, symbol: s.symbol, gpu: s.gpuName, days: s.days, hours: h,
+      pricePerHourUsdg: s.pricePerHourUsdg, totalUsdg: usdgOf(s.quoteRaw * BigInt(h)), hoursLeft: s.hoursLeft,
+      budgetLeftUsdg: usdgOf(this.maxSpendRaw - this.spentRaw) };
+  }
+  /** The agent wallet's USDG and hour-token balances. */
+  async balance() {
+    const all = await this.catalog();
+    const usdg = big(words(await this._call(this.net.usdg, SEL.balanceOf + pad(this.address)))[0]);
+    const eth = BigInt(await this._rpc("eth_getBalance", [this.address, "latest"]));
+    const hours = [];
+    for (const s of all) {
+      const b = big(words(await this._call(s.token, SEL.balanceOf + pad(this.address)))[0]);
+      if (b > 0n) hours.push({ seriesId: s.seriesId, symbol: s.symbol, gpu: s.gpuName, hours: Number(b) / 1e18, expiry: s.expiry });
+    }
+    return { network: this.net.name, address: this.address, usdg: usdgOf(usdg), eth: Number(eth) / 1e18, hours,
+      spentUsdg: usdgOf(this.spentRaw), budgetLeftUsdg: usdgOf(this.maxSpendRaw - this.spentRaw) };
+  }
+  /** This wallet's GPU sessions. */
+  async sessions() {
+    const j = await this._api(`/api/keeper?action=sessions&user=${this.address}`);
+    return j.sessions || [];
+  }
+
+  // ─── Write ───
+  /** Buy whole hours at today's price. Refuses if over maxCostUsdg or over the agent's remaining budget. */
+  async buy({ gpu, days, seriesId, hours, maxCostUsdg }) {
+    if (maxCostUsdg == null || !(Number(maxCostUsdg) > 0)) throw new Error("Pass maxCostUsdg: the most you'll pay for this buy.");
+    const q = await this.quote({ gpu, days, seriesId, hours });
+    const s = await this._series({ seriesId: q.seriesId });
+    const cost = s.quoteRaw * BigInt(q.hours);
+    const maxRaw = toUsdgRaw(maxCostUsdg);
+    if (cost > maxRaw) throw new Error(`Costs ${usdgOf(cost)} USDG, above your max of ${maxCostUsdg}.`);
+    if (this.spentRaw + cost > this.maxSpendRaw) throw new Error(`Costs ${usdgOf(cost)} USDG but only ${usdgOf(this.maxSpendRaw - this.spentRaw)} USDG of this agent's budget is left.`);
+    if (q.hours > s.hoursLeft) throw new Error(`Only ${s.hoursLeft} h left in ${s.symbol}.`);
+    const bal = big(words(await this._call(this.net.usdg, SEL.balanceOf + pad(this.address)))[0]);
+    if (bal < cost) throw new Error(`Wallet has ${usdgOf(bal)} USDG, needs ${usdgOf(cost)}.`);
+    const allow = big(words(await this._call(this.net.usdg, SEL.allowance + pad(this.address) + pad(this.net.hourglass)))[0]);
+    // Approve the max cost, not the quote, so a small price move between approve and mint doesn't fail.
+    const approveTo = maxRaw < cost ? cost : maxRaw;
+    const txs = [];
+    if (allow < approveTo) txs.push((await this._send(this.net.usdg, SEL.approve + pad(this.net.hourglass) + u256(approveTo))).transactionHash);
+    const data = s.v2 ? SEL.mint3 + u256(s.seriesId) + u256(q.hours) + u256(maxRaw) : SEL.mint2 + u256(s.seriesId) + u256(q.hours);
+    const r = await this._send(this.net.hourglass, data);
+    txs.push(r.transactionHash);
+    this.spentRaw += cost;
+    return { bought: q.hours, symbol: s.symbol, seriesId: s.seriesId, costUsdg: usdgOf(cost), txs, budgetLeftUsdg: usdgOf(this.maxSpendRaw - this.spentRaw) };
+  }
+  /** Lock hours from the wallet and start a GPU. Buy first if the wallet doesn't hold enough of that series. */
+  async startGpu({ gpu, days, seriesId, hours = 1, sshKey } = {}) {
+    const s = await this._series({ gpu, days, seriesId });
+    const amount = BigInt(Math.round(Number(hours) * 4)) * 25n * 10n ** 16n; // quarter-hour steps
+    if (amount < 25n * 10n ** 16n) throw new Error("A session needs at least 0.25 hours.");
+    const held = big(words(await this._call(s.token, SEL.balanceOf + pad(this.address)))[0]);
+    if (held < amount) throw new Error(`Wallet holds ${Number(held) / 1e18} h of ${s.symbol}, needs ${Number(amount) / 1e18}. Buy hours first.`);
+    const r = await this._send(this.net.hourglass, SEL.startSession + u256(s.seriesId) + u256(amount));
+    const log = (r.logs || []).find((l) => l.address.toLowerCase() === this.net.hourglass.toLowerCase() && l.topics[0] === SESSION_STARTED);
+    if (!log) throw new Error("Session started but its id wasn't found in the receipt.");
+    const sessionId = Number(big(log.topics[1].replace(/^0x/, "")));
+    const sig = this._signMessage(`Hourglass ${this.net.name}: use session #${sessionId}`);
+    let pod = null, launchError = null;
+    try { pod = await this._api("/api/gpu?action=launch", { id: sessionId, sig, sshKey }); }
+    catch (e) { launchError = e.message; }
+    return { sessionId, symbol: s.symbol, hoursLocked: Number(amount) / 1e18, tx: r.transactionHash, status: pod ? pod.status : "NOT_LAUNCHED",
+      launchError, note: launchError ? "The hours are locked but no GPU started. Call stop(sessionId) to get them back." : "GPU is starting. Call waitForAccess(sessionId)." };
+  }
+  /** Jupyter link, password and SSH command once the GPU answers. Throws "still starting" until then. */
+  async access(sessionId) {
+    const sig = this._signMessage(`Hourglass ${this.net.name}: use session #${sessionId}`);
+    return this._api("/api/gpu?action=access", { id: Number(sessionId), sig });
+  }
+  async waitForAccess(sessionId, timeoutMs = 600000) {
+    const end = Date.now() + timeoutMs;
+    let last;
+    while (Date.now() < end) {
+      try { return await this.access(sessionId); }
+      catch (e) {
+        last = e;
+        if (e.status !== 409 && e.status !== 404) throw e;
+        if (e.body && e.body.status === "FAILED") throw new Error(`${e.message} Call stop(${sessionId}) to get the hours back.`);
+      }
+      await sleep(10000);
+    }
+    throw new Error(`GPU didn't become reachable in time: ${last && last.message}`);
+  }
+  /** Stop the GPU and settle: used time is burned, the rest goes back to the wallet. */
+  async stop(sessionId) {
+    const sig = this._signMessage(`Hourglass ${this.net.name}: stop session #${sessionId}`);
+    return this._api("/api/keeper?action=stop", { id: Number(sessionId), sig });
+  }
+}
+
+/** A brand-new random wallet key for an agent. Store it somewhere safe; fund the address with only its budget. */
+function newAgentKey() {
+  const k = "0x" + require("crypto").randomBytes(32).toString("hex");
+  return { privateKey: k, address: evm.privToAddress(k) };
+}
+
+module.exports = { HourglassAgent, newAgentKey, NETWORKS, GPUS };

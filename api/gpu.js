@@ -41,7 +41,8 @@ async function checkPod(sid, p) {
   const age = (Date.now() - Date.parse(p.createdAt || p.startedAt || 0)) / 1000;
   if (!(age > STUCK_AFTER)) return view;
   const lines = await rp.logs(p.id, NET.name, sid, 20).catch(() => []);
-  if (!lines.some((l) => /not enough GPUs free|no longer any instances available|insufficient capacity/i.test(l))) return view;
+  // Retry elsewhere if the machine had no free GPU, or if the container keeps failing to start there.
+  if (!lines.some((l) => /not enough GPUs free|no longer any instances available|insufficient capacity|error starting container|OCI runtime create failed/i.test(l))) return view;
   const full = await rp.getPod(p.id).catch(() => p);
   const env = full.env || {};
   const attempt = Number(env.HG_ATTEMPT || 1) + 1, stopAt = Number(env.HG_STOP_AT || 0);
@@ -115,7 +116,10 @@ return async (req, res, u) => {
       const pod = await findPod(id);
       if (!pod) return reply(404, { error: "No GPU is running for this session." });
       const full = await rp.getPod(pod.id).catch(() => pod);
-      if (!(await rp.reachable(full))) return reply(409, { error: "The GPU is still starting. Try again in a minute." });
+      if (!(await rp.reachable(full))) {
+        const v = await checkPod(id, full).catch(() => null);
+        return reply(409, { error: (v && v.note) || "The GPU is still starting. Try again in a minute.", status: (v && v.status) || "STARTING" });
+      }
       return reply(200, rp.access(NET.name, id, full, true));
     }
 

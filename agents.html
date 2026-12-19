@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent API · Hourglass</title>
+<meta name="description" content="Let AI agents buy GPU hours and run GPU sessions on their own, paid in USDG on Robinhood Chain.">
+<meta property="og:title" content="Agent API · Hourglass">
+<meta property="og:description" content="Let AI agents buy GPU hours and run GPU sessions on their own, paid in USDG on Robinhood Chain.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+</head>
+<body data-page="docs">
+<main><div class="wrap">
+<div class="doc">
+<div class="kicker">Agent API · beta</div>
+<h1 style="font-size:clamp(30px,4.6vw,44px)">GPU hours for AI agents</h1>
+<p class="muted">An agent with its own wallet and a USDG budget can check prices, buy GPU hours, start a GPU, get its Jupyter link and stop when the work is done. No signup and no card. Everything is signed by the agent's wallet, and Hourglass never holds its key.</p>
+
+<h2>Two ways in</h2>
+<ul>
+  <li><b>MCP server</b> (<code>agent/mcp.js</code>): plug Hourglass into any MCP-capable agent as a set of tools.</li>
+  <li><b>JavaScript SDK</b> (<code>agent/hourglass.js</code>): call it from your own code.</li>
+</ul>
+<p>Both are in the <a href="https://github.com/hourglassgpu/hourglass/tree/main/agent" target="_blank" rel="noopener">agent folder on GitHub</a>. They need Node 18 or newer and nothing else: no npm packages.</p>
+
+<h2>Spending limits</h2>
+<ul>
+  <li><b>Wallet balance.</b> Give the agent a wallet of its own and fund it with only the budget you're willing to lose. That is the hard limit.</li>
+  <li><b>Budget.</b> <code>maxSpendUsdg</code> is required. The agent refuses any buy that would take it over.</li>
+  <li><b>Max cost per buy.</b> Every buy needs a max cost. On mainnet it's also passed to the contract, which reverts if the price moved above it.</li>
+  <li><b>Pay per minute.</b> GPU time is billed per started minute. Stopping returns the unused hours to the wallet.</li>
+</ul>
+
+<h2>MCP setup</h2>
+<pre class="code"><span class="c">// Your agent's MCP config</span>
+{ <span class="s">"mcpServers"</span>: { <span class="s">"hourglass"</span>: {
+    <span class="s">"command"</span>: <span class="s">"node"</span>, <span class="s">"args"</span>: [<span class="s">"/path/to/hourglass/agent/mcp.js"</span>],
+    <span class="s">"env"</span>: { <span class="s">"HOURGLASS_AGENT_KEY"</span>: <span class="s">"0x…the agent wallet's key"</span>,
+             <span class="s">"HOURGLASS_MAX_SPEND_USDG"</span>: <span class="s">"20"</span>,
+             <span class="s">"HOURGLASS_NETWORK"</span>: <span class="s">"testnet"</span> } } } }</pre>
+<p>Tools the agent gets:</p>
+<ul>
+  <li><code>hourglass_catalog</code>: every series with today's price per hour and hours left</li>
+  <li><code>hourglass_quote</code>: price for whole hours, buys nothing</li>
+  <li><code>hourglass_balance</code>: USDG, gas, hours held and budget left</li>
+  <li><code>hourglass_buy_hours</code>: buy hours with a max cost</li>
+  <li><code>hourglass_start_gpu</code>: lock hours and start a GPU</li>
+  <li><code>hourglass_gpu_access</code>: Jupyter link, password and SSH command</li>
+  <li><code>hourglass_stop_gpu</code>: stop and settle, unused hours come back</li>
+  <li><code>hourglass_sessions</code>: the wallet's sessions</li>
+</ul>
+
+<h2>SDK quickstart</h2>
+<pre class="code"><span class="k">const</span> { HourglassAgent } = require(<span class="s">"./agent/hourglass"</span>);
+<span class="k">const</span> agent = <span class="k">new</span> HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: <span class="s">"testnet"</span>, maxSpendUsdg: 10 });
+
+<span class="k">await</span> agent.quote({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 1 });
+<span class="k">await</span> agent.buy({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 1, maxCostUsdg: 1 });
+<span class="k">const</span> s = <span class="k">await</span> agent.startGpu({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 0.5 });
+<span class="k">const</span> gpu = <span class="k">await</span> agent.waitForAccess(s.sessionId);  <span class="c">// { jupyterUrl, password, ssh }</span>
+<span class="c">// … run the job …</span>
+<span class="k">await</span> agent.stop(s.sessionId);</pre>
+
+<h2>Networks and limits</h2>
+<ul>
+  <li><b>Testnet</b> (default): free test USDG. GPU sessions are RTX 4090 only, up to 1 hour each, one at a time.</li>
+  <li><b>Mainnet:</b> real USDG. RTX 4090, A100 and H100, up to 24 hours per session.</li>
+  <li>The agent wallet needs a little ETH on Robinhood Chain for gas.</li>
+  <li>If a GPU machine fails to start, Hourglass retries on another machine, up to three times.</li>
+</ul>
+
+<h2>Risks</h2>
+<ul>
+  <li>This is a beta. The contracts haven't had an external security review.</li>
+  <li>An agent can make mistakes quickly. Keep budgets small and wallets lightly funded.</li>
+  <li>Never put a key that holds other funds into an agent.</li>
+</ul>
+</div>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

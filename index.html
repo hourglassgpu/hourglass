@@ -103,7 +103,7 @@
     <div class="card"><span class="tag">Builders</span><h3>AI startups</h3><p class="muted">Lock a training budget for the quarter, so a price spike doesn't wreck your runway.</p></div>
     <div class="card"><span class="tag">Learners</span><h3>Students and researchers</h3><p class="muted">Buy a few RTX 4090 hours for coursework or experiments, and use them over weeks.</p></div>
     <div class="card"><span class="tag">Traders</span><h3>GPU price bulls</h3><p class="muted">Think compute gets pricier? Hold hour tokens, then sell them when the market moves.</p></div>
-    <div class="card"><span class="tag">Phase 5</span><h3>AI agents</h3><p class="muted">Agents with a USDG budget buy and run their own GPU hours through the API.</p></div>
+    <div class="card"><span class="tag">Beta</span><h3>AI agents</h3><p class="muted">Agents with a USDG budget buy and run their own GPU hours through the <a href="/agents">agent API</a>.</p></div>
   </div>
 </section>
 
@@ -118,18 +118,18 @@
     <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Reserve-backed</h3><p>Every hour sold is backed by USDG in the contract, with per-series caps.</p></div>
     <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div><h3>Open price data</h3><p>Prices are medians from open CC BY datasets, posted on-chain daily.</p></div>
     <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.7 0-3 1-3 2.2 0 2.8 6 1.4 6 4.2 0 1.2-1.3 2.1-3 2.1-1.2 0-2.3-.6-2.8-1.6M12 6v2M12 16v2"/></svg></div><h3>USDG payments</h3><p>One stable dollar for buying, settling and swap-backs.</p></div>
-    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></div><h3>Developer API</h3><p>A live price API today. Buying and running hours from code comes in Phase 5.</p></div>
+    <div class="card"><div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></div><h3>Developer API</h3><p>A live price API, plus an agent API in beta to buy and run hours from code.</p></div>
   </div>
 </section>
 
 <section>
   <div class="eyebrow">Developers</div>
-  <div class="sec-head"><div><h2>Read the market from code.</h2><p>The price feed is live now. The buy and session API is planned for Phase 5.</p></div></div>
+  <div class="sec-head"><div><h2>Read the market from code.</h2><p>The price feed is live. Agents can buy hours and run GPUs through the <a href="/agents">agent API</a> (beta).</p></div></div>
   <div class="tabs" role="tablist" id="code-tabs">
     <button role="tab" class="on" data-t="0">Price API · live</button>
     <button role="tab" data-t="1">JavaScript · live</button>
-    <button role="tab" data-t="2">Buy hours · planned</button>
-    <button role="tab" data-t="3">Agent tool · planned</button>
+    <button role="tab" data-t="2">Agent SDK · beta</button>
+    <button role="tab" data-t="3">MCP tool · beta</button>
   </div>
   <pre class="code" data-code="0"><span class="c"># Live GPU prices, refreshed hourly (free, no key)</span>
 curl https://hourglass-green.vercel.app/api/prices
@@ -139,12 +139,13 @@ curl https://hourglass-green.vercel.app/api/prices
 <span class="k">const</span> { gpus } = <span class="k">await</span> res.json();
 <span class="k">const</span> h100 = gpus.find((g) =&gt; g.key === <span class="s">"h100"</span>);
 console.log(<span class="s">`H100 today: $${h100.price}/hr`</span>);</pre>
-  <pre class="code" data-code="2" hidden><span class="c">// Planned for Phase 5: not live yet</span>
-<span class="k">await</span> hourglass.buy({ gpu: <span class="s">"h100"</span>, hours: <span class="s">50</span>, lockDays: <span class="s">90</span> });
-<span class="k">const</span> session = <span class="k">await</span> hourglass.start({ gpu: <span class="s">"h100"</span>, hours: <span class="s">2</span>, template: <span class="s">"jupyter"</span> });
-console.log(session.accessUrl);</pre>
-  <pre class="code" data-code="3" hidden><span class="c">// Planned for Phase 5: an agent tool so AI agents can buy and run GPU hours</span>
-{ <span class="s">"tool"</span>: <span class="s">"hourglass.lock_hours"</span>, <span class="s">"args"</span>: { <span class="s">"gpu"</span>: <span class="s">"a100"</span>, <span class="s">"hours"</span>: <span class="s">10</span>, <span class="s">"max_usdg"</span>: <span class="s">25</span> } }</pre>
+  <pre class="code" data-code="2" hidden><span class="c">// Agent SDK (beta): agent/hourglass.js on GitHub, no dependencies</span>
+<span class="k">const</span> agent = <span class="k">new</span> HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: <span class="s">"mainnet"</span>, maxSpendUsdg: 20 });
+<span class="k">await</span> agent.buy({ gpu: <span class="s">"h100"</span>, days: 30, hours: 2, maxCostUsdg: 10 });
+<span class="k">const</span> s = <span class="k">await</span> agent.startGpu({ gpu: <span class="s">"h100"</span>, days: 30, hours: 1 });
+console.log((<span class="k">await</span> agent.waitForAccess(s.sessionId)).jupyterUrl);</pre>
+  <pre class="code" data-code="3" hidden><span class="c">// MCP server (beta): agent/mcp.js gives any MCP agent Hourglass tools</span>
+{ <span class="s">"tool"</span>: <span class="s">"hourglass_buy_hours"</span>, <span class="s">"args"</span>: { <span class="s">"gpu"</span>: <span class="s">"a100"</span>, <span class="s">"hours"</span>: 10, <span class="s">"max_cost_usdg"</span>: 25 } }</pre>
 </section>
 
 <section>
@@ -194,7 +195,7 @@ console.log(session.accessUrl);</pre>
     <div class="card"><span class="pill done-pill">Done</span><h3>Launch</h3><p>Mainnet contracts, $HRGL, 9 series</p></div>
     <div class="card"><span class="pill done-pill">Live</span><h3>Real GPUs</h3><p>RTX 4090, A100 and H100 sessions</p></div>
     <div class="card"><span class="pill demo">In progress</span><h3>Market</h3><p>Trading live, staking next</p></div>
-    <div class="card"><span class="pill">Planned</span><h3>Scale</h3><p>H200, B200, agent API</p></div>
+    <div class="card"><span class="pill demo">Started</span><h3>Scale</h3><p>Agent API in beta, H200 + B200 next</p></div>
   </div>
 </section>
 
