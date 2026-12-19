@@ -101,6 +101,18 @@
         nav.appendChild(n);
       }
     });
+    // $HRGL token page: in the nav in place of Stake, and first in the footer's Project column
+    // (the nav's Stake link becomes $HRGL: the token page links on to the staking plan)
+    var st2 = nav && nav.querySelector('a[href="/stake"]');
+    if (st2) {
+      st2.href = "/token"; st2.textContent = "$HRGL";
+      st2.className = (document.body.dataset.page === "token" || document.body.dataset.page === "stake") ? "on" : "";
+    }
+    var proj = Array.prototype.filter.call(document.querySelectorAll("footer .cols h4"), function (h) { return h.textContent === "Project"; })[0];
+    if (proj && !proj.parentNode.querySelector('a[href="/token"]')) {
+      var tf = document.createElement("a"); tf.href = "/token"; tf.textContent = "$HRGL token";
+      proj.parentNode.insertBefore(tf, proj.nextSibling);
+    }
     var row = document.querySelector("footer .links");
     if (row) {
       row.className = "links soc-row";

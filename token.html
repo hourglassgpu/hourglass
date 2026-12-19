@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$HRGL token · Hourglass</title>
+<meta name="description" content="$HRGL is the Hourglass token on Robinhood Chain: contract address, supply, burned tokens, holders and what it's for.">
+<meta property="og:title" content="$HRGL token · Hourglass">
+<meta property="og:description" content="$HRGL is the Hourglass token on Robinhood Chain: contract address, supply, burned tokens, holders and what it's for.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+</head>
+<body data-page="token">
+<main><div class="wrap">
+<div class="page-head"><div class="kicker">Token</div><h1 style="font-size:clamp(30px,4.6vw,44px)">$HRGL</h1>
+<p>The Hourglass token, live and trading on Robinhood Chain. Supply and burn figures below are read from the chain.</p></div>
+
+<div class="stats" style="margin-bottom:16px">
+  <div class="card stat"><div class="v" id="tk-supply">&mdash;</div><div class="l">Total supply</div></div>
+  <div class="card stat"><div class="v" id="tk-burned">&mdash;</div><div class="l" id="tk-burned-l">Burned</div></div>
+  <div class="card stat"><div class="v" id="tk-circ">&mdash;</div><div class="l">Circulating (supply minus burned)</div></div>
+  <div class="card stat"><div class="v" id="tk-holders">&mdash;</div><div class="l">Holders</div></div>
+</div>
+<p class="note" id="tk-note" style="margin:0 0 24px">Loading from the chain&hellip;</p>
+
+<div class="grid g2" style="align-items:start">
+  <div class="card pad-lg">
+    <h3>Contract</h3>
+    <div id="ca-box" style="margin:6px 0 16px"></div>
+    <div class="row"><span class="muted">Chain</span><b>Robinhood Chain (4663)</b></div>
+    <div class="row"><span class="muted">Standard</span><b>ERC-20, 18 decimals</b></div>
+    <div class="row"><span class="muted">Explorer</span><b><a id="tk-link" href="https://robinhoodchain.blockscout.com/token/0x4E25fc4cA42F79D59C5076D5c944eF69A111F086" target="_blank" rel="noopener">Blockscout</a></b></div>
+    <div class="row"><span class="muted">Holders list</span><b><a id="tk-holders-link" href="https://robinhoodchain.blockscout.com/token/0x4E25fc4cA42F79D59C5076D5c944eF69A111F086?tab=holders" target="_blank" rel="noopener">View holders</a></b></div>
+    <div class="row"><span class="muted">Burned tokens</span><b><a id="tk-burn-link" href="https://robinhoodchain.blockscout.com/address/0x000000000000000000000000000000000000dEaD?tab=tokens" target="_blank" rel="noopener">See the burn address</a></b></div>
+    <button class="btn primary block" id="tk-add" style="margin-top:18px">Add $HRGL to your wallet</button>
+    <p class="note" id="tk-add-msg" style="margin:10px 0 0">Adds the token to MetaMask or another browser wallet on Robinhood Chain.</p>
+  </div>
+  <div class="card pad-lg">
+    <h3>What $HRGL is for</h3>
+    <div class="row"><span class="muted">Token</span><b>Live and trading</b></div>
+    <div class="row"><span class="muted">Staking</span><b>In development, next up</b></div>
+    <ul class="rm-list" style="margin-top:14px;grid-template-columns:1fr"><li>Stakers pay a lower mint markup than the standard 5%</li><li>Stakers get a share of markup, paid in USDG</li><li>Priority when GPUs are scarce</li></ul>
+    <p class="note" style="margin-top:12px">$HRGL isn't used to pay for GPU hours; hours are bought in USDG. Tiers and amounts are published with the staking contract. <a href="/stake">Staking plan</a></p>
+  </div>
+</div>
+
+<div class="card pad-lg" style="margin-top:16px">
+  <h3>Burns</h3>
+  <p class="muted" style="margin:0">Burned $HRGL sits in the dead address (0x&hellip;dEaD), where nobody can move it. The burned figure above is that address's balance read straight from the token contract, and the link shows every transfer into it.</p>
+</div>
+<p class="note" style="margin-top:18px">$HRGL is a utility token for the Hourglass protocol, not an investment or a claim on revenue. Crypto prices can go to zero, and the Hourglass contracts haven't had an external audit yet. See <a href="/docs#risks">Risks</a>.</p>
+</div></main>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+<script src="/hrgl.js"></script>
+</body>
+</html>
