@@ -13,13 +13,16 @@
 // max cost to the contract, and the wallet itself should only ever hold the budget you're willing to lose.
 const evm = require("./evm");
 
+// `tag` names the contract in the messages a session's owner signs (see api/_lib/nets.js on the site).
 const NETWORKS = {
-  mainnet: { name: "mainnet", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+  mainnet: { name: "mainnet", tag: "mainnet", chainId: 4663, rpc: "https://rpc.mainnet.chain.robinhood.com", site: "https://hourglassgpu.com",
     hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
-  testnet: { name: "testnet", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
+  testnet: { name: "testnet", tag: "testnet", chainId: 46630, rpc: "https://rpc.testnet.chain.robinhood.com", site: "https://hourglassgpu.com",
     hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e" },
 };
-const GPUS = [{ key: "rtx4090", name: "RTX 4090" }, { key: "a100", name: "A100 80GB" }, { key: "h100", name: "H100" }];
+// Contract GPU ids 0..4. H200 and B200 need a v3 contract.
+const GPUS = [{ key: "rtx4090", name: "RTX 4090" }, { key: "a100", name: "A100 80GB" }, { key: "h100", name: "H100" },
+  { key: "h200", name: "H200" }, { key: "b200", name: "B200" }];
 
 const sel = (sig) => "0x" + evm.keccak256(Buffer.from(sig)).subarray(0, 4).toString("hex");
 const topic = (sig) => "0x" + evm.keccak256(Buffer.from(sig)).toString("hex");
@@ -96,7 +99,7 @@ class HourglassAgent {
     return "0x" + pad(r.toString(16)) + pad(s.toString(16)) + (27 + recovery).toString(16);
   }
   async _api(path, body) {
-    const url = `${this.net.site}${path}${path.includes("?") ? "&" : "?"}net=${this.net.name}`;
+    const url = `${this.net.site}${path}${path.includes("?") ? "&" : "?"}net=${this.net.name}&hg=${this.net.hourglass}`;
     const r = await fetch(url, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; e.body = j; throw e; }
@@ -197,7 +200,7 @@ class HourglassAgent {
     const log = (r.logs || []).find((l) => l.address.toLowerCase() === this.net.hourglass.toLowerCase() && l.topics[0] === SESSION_STARTED);
     if (!log) throw new Error("Session started but its id wasn't found in the receipt.");
     const sessionId = Number(big(log.topics[1].replace(/^0x/, "")));
-    const sig = this._signMessage(`Hourglass ${this.net.name}: use session #${sessionId}`);
+    const sig = this._signMessage(`Hourglass ${this.net.tag}: use session #${sessionId}`);
     let pod = null, launchError = null;
     try { pod = await this._api("/api/gpu?action=launch", { id: sessionId, sig, sshKey }); }
     catch (e) { launchError = e.message; }
@@ -206,7 +209,7 @@ class HourglassAgent {
   }
   /** Jupyter link, password and SSH command once the GPU answers. Throws "still starting" until then. */
   async access(sessionId) {
-    const sig = this._signMessage(`Hourglass ${this.net.name}: use session #${sessionId}`);
+    const sig = this._signMessage(`Hourglass ${this.net.tag}: use session #${sessionId}`);
     return this._api("/api/gpu?action=access", { id: Number(sessionId), sig });
   }
   async waitForAccess(sessionId, timeoutMs = 600000) {
@@ -225,7 +228,7 @@ class HourglassAgent {
   }
   /** Stop the GPU and settle: used time is burned, the rest goes back to the wallet. */
   async stop(sessionId) {
-    const sig = this._signMessage(`Hourglass ${this.net.name}: stop session #${sessionId}`);
+    const sig = this._signMessage(`Hourglass ${this.net.tag}: stop session #${sessionId}`);
     return this._api("/api/keeper?action=stop", { id: Number(sessionId), sig });
   }
 }

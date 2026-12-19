@@ -10,10 +10,13 @@
     mainnet: { id: 4663, hex: "0x1237", name: "Robinhood Chain", rpc: "https://rpc.mainnet.chain.robinhood.com",
       explorer: "https://robinhoodchain.blockscout.com", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
   };
+  // Hourglass v3: five GPUs out of the box (ids are fixed in the contract).
   const GPUS = [
     { id: 0, key: "rtx4090", name: "RTX 4090", sym: "RTX4090" },
     { id: 1, key: "a100", name: "A100 80GB", sym: "A100" },
     { id: 2, key: "h100", name: "H100", sym: "H100" },
+    { id: 3, key: "h200", name: "H200", sym: "H200" },
+    { id: 4, key: "b200", name: "B200", sym: "B200" },
   ];
   const TERMS = [{ days: 30, bps: 200 }, { days: 90, bps: 600 }, { days: 180, bps: 1200 }];
   const SERIES = [];
@@ -23,11 +26,13 @@
   const S = { net: null, provider: null, signer: null, addr: null, chainId: null, built: null };
 
   // ─── storage ───
-  const load = () => { try { return JSON.parse(localStorage.getItem("hg_deploy") || "{}"); } catch (e) { return {}; } };
+  // v3 progress is kept apart from the earlier deploys, so this page starts fresh for v3.
+  const STORE = "hg_deploy_v3";
+  const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { return {}; } };
   const save = (patch) => {
     const all = load(); const k = S.net || "testnet";
     all[k] = { ...(all[k] || {}), ...patch };
-    try { localStorage.setItem("hg_deploy", JSON.stringify(all)); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(STORE, JSON.stringify(all)); } catch (e) { /* storage blocked */ }
   };
   const saved = () => (load()[S.net] || {});
 
@@ -105,7 +110,7 @@
     return new Promise(async (resolve, reject) => {
       try {
         const [hg, mock] = await Promise.all([
-          fetch("/contracts/Hourglass.sol", { cache: "no-store" }).then((r) => r.text()),
+          fetch("/contracts/HourglassV3.sol", { cache: "no-store" }).then((r) => r.text()),
           fetch("/contracts/MockUSDG.sol", { cache: "no-store" }).then((r) => r.text()),
         ]);
         const input = { language: "Solidity", sources: { "Hourglass.sol": { content: hg }, "MockUSDG.sol": { content: mock } },
@@ -138,9 +143,10 @@
     if (!S.built || !S.provider || !isAddr(hgAddr())) return null;
     try {
       const c = hgC(S.provider);
-      const [count, markup, xfee, owner, p0, p1, p2] = await Promise.all([c.seriesCount(), c.markupBps(), c.expiryFeeBps(), c.owner(),
-        c.marketPrice(0), c.marketPrice(1), c.marketPrice(2)]);
-      return { count: Number(count), markup: Number(markup), xfee: Number(xfee), owner, prices: [p0, p1, p2].map((x) => Number(x) / 1e6) };
+      const [count, markup, xfee, owner, version, ...px] = await Promise.all([c.seriesCount(), c.markupBps(), c.expiryFeeBps(), c.owner(),
+        c.VERSION(), ...GPUS.map((g) => c.marketPrice(g.id))]);
+      if (Number(version) < 3) return { error: "That address is an earlier Hourglass version. Deploy v3 here, or paste a v3 address." };
+      return { count: Number(count), markup: Number(markup), xfee: Number(xfee), owner, prices: px.map((x) => Number(x) / 1e6) };
     } catch (e) { return { error: errText(e) }; }
   }
 
@@ -169,10 +175,10 @@
       const fresh = st.prices.every((p) => p > 0);
       done("#s5", fresh);
       $("#d-onchain").textContent = "On-chain prices: " + GPUS.map((g, i) => `${g.name} ${st.prices[i] ? "$" + st.prices[i].toFixed(3) : "not set"}`).join(" · ");
-      done("#s6", st.count >= 9);
+      done("#s6", st.count >= SERIES.length);
       renderSeries(st.count);
-      $("#d-create").textContent = st.count >= 9 ? "All 9 created" : st.count ? `Create remaining ${9 - st.count}` : "Create series";
-      $("#d-create").disabled = st.count >= 9;
+      $("#d-create").textContent = st.count >= SERIES.length ? `All ${SERIES.length} created` : st.count ? `Create remaining ${SERIES.length - st.count}` : "Create series";
+      $("#d-create").disabled = st.count >= SERIES.length;
       done("#s7", true);
       if (document.activeElement !== $("#d-markup")) $("#d-markup").value = st.markup / 100;
       if (document.activeElement !== $("#d-xfee")) $("#d-xfee").value = st.xfee / 100;
@@ -183,11 +189,12 @@
         `Owner: ${st.owner}`,
         `Keeper: ${($("#d-keeper").value || "").trim()}`,
         `Operator: ${($("#d-operator").value || "").trim()}`,
-        `Series created: ${st.count} of 9`,
+        `Hourglass version: 3`,
+        `Series created: ${st.count} of ${SERIES.length}`,
         `Markup: ${st.markup / 100}% · Swap-back fee: ${st.xfee / 100}%`,
       ].join("\n");
       $("#d-summary").textContent = sum;
-      done("#s8", st.count >= 9 && fresh);
+      done("#s8", st.count >= SERIES.length && fresh);
     } else {
       renderSeries(0);
     }
@@ -198,12 +205,12 @@
     $$("#d-net button").forEach((b) => b.classList.toggle("on", b.dataset.net === k));
     const s = saved();
     const n = NETS[k];
-    $("#d-usdg").value = n.usdg || s.usdg || "";
+    $("#d-usdg").value = n.usdg || s.usdg || (k === "testnet" ? "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e" : "");   // the site's test USDG
     $("#d-usdg").readOnly = !!n.usdg;
     $("#d-usdg-acts").hidden = k === "mainnet";
     $("#d-usdg-text").textContent = k === "mainnet"
       ? "Mainnet uses real USDG. The address is filled in for you."
-      : "On testnet there's no real USDG, so deploy a test copy that anyone can mint.";
+      : "On testnet there's no real USDG. The site's test copy is filled in, and anyone can mint it.";
     $("#d-hg").value = s.hourglass || "";
     $("#d-keeper").value = s.keeper || S.addr || "";
     $("#d-operator").value = s.operator || S.addr || "";
@@ -222,8 +229,8 @@
     S.built = await compile();
     const size = (b) => ((b.length - 2) / 2).toLocaleString();
     $("#d-compiled").hidden = false;
-    $("#d-compiled").textContent = `Ready. Hourglass ${size(S.built.Hourglass.bytecode)} bytes · MockUSDG ${size(S.built.MockUSDG.bytecode)} bytes · fingerprint ${ethers.keccak256(S.built.Hourglass.bytecode).slice(0, 18)}…`;
-    log("Compiled Hourglass.sol and MockUSDG.sol with no errors");
+    $("#d-compiled").textContent = `Ready. Hourglass v3 ${size(S.built.Hourglass.bytecode)} bytes · MockUSDG ${size(S.built.MockUSDG.bytecode)} bytes · fingerprint ${ethers.keccak256(S.built.Hourglass.bytecode).slice(0, 18)}…`;
+    log("Compiled HourglassV3.sol and MockUSDG.sol with no errors");
   });
 
   $("#d-mock").onclick = () => busy($("#d-mock"), "Deploying…", async () => {
@@ -253,9 +260,9 @@
     const k = $("#d-keeper").value.trim(), o = $("#d-operator").value.trim(), u = usdgAddr();
     if (![k, o, u].every(isAddr)) throw new Error("USDG, keeper and operator must all be valid 0x addresses.");
     if (S.net === "mainnet" && !$("#d-ack").checked) throw new Error("Tick the box to confirm you understand the contract is unaudited.");
-    if (isAddr(hgAddr()) && !confirm("You already have a Hourglass address here. Deploy a new one anyway?")) return;
+    if (isAddr(hgAddr()) && !confirm("You already have a Hourglass v3 address here. Deploy a new one anyway?")) return;
     const f = new ethers.ContractFactory(S.built.Hourglass.abi, S.built.Hourglass.bytecode, S.signer);
-    log("Deploying Hourglass. Approve it in your wallet.");
+    log("Deploying Hourglass v3. Approve it in your wallet.");
     const c = await f.deploy(u, k, o);
     log(`Hourglass: sent ${link("tx", c.deploymentTransaction().hash)}, waiting…`);
     await c.waitForDeployment();
@@ -275,7 +282,7 @@
     const vals = GPUS.map((g, i) => Number($("#d-p" + i).value));
     if (vals.some((v) => !(v > 0) || v > 1000)) throw new Error("Each price must be a number in dollars per hour, like 3.96.");
     const c = hgC();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < GPUS.length; i++) {
       const units = BigInt(Math.round(vals[i] * 1e6));
       await sendAndWait(c.postPrice(i, units), `${GPUS[i].name} price $${vals[i]}`);
     }
@@ -284,7 +291,7 @@
   $("#d-create").onclick = () => busy($("#d-create"), "Creating…", async () => {
     const c = hgC();
     const start = Number(await c.seriesCount());
-    if (start >= 9) { log("All 9 series already exist."); return; }
+    if (start >= SERIES.length) { log(`All ${SERIES.length} series already exist.`); return; }
     for (let i = start; i < SERIES.length; i++) {
       const s = SERIES[i];
       const cap = parseInt(($(`[data-cap="${i}"]`) || {}).value || "500", 10);

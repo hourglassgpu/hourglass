@@ -1,8 +1,10 @@
 // Hourglass keeper bot, for testnet and mainnet. Every call takes ?net=testnet|mainnet (testnet if missing).
-//   GET  /api/keeper                     run a tick: re-post stale prices, settle sessions whose hours ran out
-//   GET  /api/keeper?action=status       bot address, gas balance, roles, price ages
-//   GET  /api/keeper?action=sessions&user=0x…   that wallet's sessions
-//   POST /api/keeper?action=stop  {id, sig}     stop a session; sig is the user's signature of stopMessage(id)
+// A network can have an older Hourglass contract next to the current one (see _lib/nets.js); ?hg=0x… picks it.
+//   GET  /api/keeper                     run a tick on every contract: re-post stale prices (current contract
+//                                        only), settle sessions whose hours ran out, shut down their GPUs
+//   GET  /api/keeper?action=status       bot address, gas balance, roles, price ages (current contract, or ?hg=)
+//   GET  /api/keeper?action=sessions&user=0x…   that wallet's sessions on every contract
+//   POST /api/keeper?action=stop&hg=0x…  {id, sig}   stop a session; sig is the user's signature of stopMessage
 // The bot signs with KEEPER_KEY_TESTNET or KEEPER_KEY_MAINNET: a wallet used only by this bot that holds the
 // keeper and operator roles. On mainnet the bot refuses to run if that wallet is also the contract owner.
 // Settling pays the operator (the bot wallet) the reserve share for used hours, in USDG.
@@ -12,7 +14,7 @@ const evm = require("./_lib/evm");
 const rp = require("./_lib/runpod");
 const nets = require("./_lib/nets");
 
-const GPU_KEYS = ["rtx4090", "a100", "h100"];
+const GPU_KEYS = ["rtx4090", "a100", "h100", "h200", "b200"];   // contract GPU ids 0..4
 const SEL = {
   owner: "0x8da5cb5b", keeper: "0xaced1661", operator: "0x570ca735", paused: "0x5c975abb",
   marketPrice: "0x81bb4381", priceUpdatedAt: "0x1faedb33", postPrice: "0x5defc311",
@@ -28,7 +30,8 @@ const big = (w) => BigInt("0x" + (w || "0"));
 const addrOf = (w) => evm.checksum("0x" + w.slice(24));
 
 function forNet(NET) {
-const stopMessage = (id) => `Hourglass ${NET.name}: stop session #${id}`;
+const stopMessage = (id) => nets.stopMessage(NET, id);
+const GPUS = NET.version >= 3 ? [0, 1, 2, 3, 4] : [0, 1, 2];
 
 async function batch(calls) {
   if (!calls.length) return [];
@@ -51,12 +54,12 @@ const bot = () => nets.bot(NET);
 
 async function readState() {
   const [owner, keeper, operator, paused, count, ...px] = await batch([SEL.owner, SEL.keeper, SEL.operator, SEL.paused, SEL.sessionCount,
-    ...[0, 1, 2].flatMap((g) => [SEL.marketPrice + u256(g), SEL.priceUpdatedAt + u256(g)])]);
+    ...GPUS.flatMap((g) => [SEL.marketPrice + u256(g), SEL.priceUpdatedAt + u256(g)])]);
   const now = Math.floor(Date.now() / 1000);
   return {
     owner: owner && addrOf(words(owner)[0]), keeper: keeper && addrOf(words(keeper)[0]), operator: operator && addrOf(words(operator)[0]),
     paused: paused ? big(words(paused)[0]) !== 0n : null, sessionCount: count ? Number(big(words(count)[0])) : 0,
-    prices: [0, 1, 2].map((g) => {
+    prices: GPUS.map((g) => {
       const price = px[g * 2] ? big(words(px[g * 2])[0]) : 0n, at = px[g * 2 + 1] ? Number(big(words(px[g * 2 + 1])[0])) : 0;
       return { gpu: g, key: GPU_KEYS[g], price: Number(price) / 1e6, raw: price, updatedAt: at, ageHours: at ? +((now - at) / 3600).toFixed(2) : null };
     }),
@@ -103,7 +106,7 @@ async function cleanupGpus(sessions, only) {
   const now = Math.floor(Date.now() / 1000);
   const byId = new Map(sessions.map((x) => [x.id, x]));
   for (const p of await rp.listPods()) {
-    const sid = rp.sessionOf(NET.name, p.name);
+    const sid = rp.sessionOf(NET.tag, p.name);
     if (sid == null || String(p.status || "").toUpperCase() === "TERMINATED" || (only != null && sid !== only)) continue;
     const s = byId.get(sid);
     if (only != null || !s || !s.open || now >= s.startedAt + Math.ceil(s.locked * 3600)) {
@@ -119,8 +122,8 @@ async function tick(req, b, st) {
   const now = Math.floor(Date.now() / 1000);
   const send = await sender(b);
 
-  // 1. Prices
-  const stale = st.prices.filter((p) => !p.updatedAt || now - p.updatedAt > REPOST_AFTER);
+  // 1. Prices (current contract only: an older contract no longer sells, so its prices are left to go stale)
+  const stale = NET.current ? st.prices.filter((p) => !p.updatedAt || now - p.updatedAt > REPOST_AFTER) : [];
   if (stale.length) {
     let feed = null;
     try { feed = await (await fetch(`https://${req.headers.host}/api/prices`)).json(); } catch (e) { errors.push("price feed: " + e.message); }
@@ -163,11 +166,13 @@ return async (req, res, u) => {
       const st = await readState();
       const all = await readSessions(st.sessionCount);
       const now = Math.floor(Date.now() / 1000);
+      const botReady = !!b && st.operator === b.address && !(NET.name === "mainnet" && st.owner === b.address);
       const mine = all.filter((s) => s.user.toLowerCase() === user.toLowerCase()).reverse().map((s) => ({
         id: s.id, seriesId: s.seriesId, locked: s.locked, startedAt: s.startedAt * 1000, open: s.open,
-        usedSoFar: s.open ? Number(usedSoFar(s, now)) / 1e18 : null }));
-      const botReady = !!b && st.operator === b.address && !(NET.name === "mainnet" && st.owner === b.address);
-      return reply(200, { network: NET.name, botReady, stopMessage: stopMessage("{id}"), sessions: mine });
+        usedSoFar: s.open ? Number(usedSoFar(s, now)) / 1e18 : null,
+        hourglass: NET.hourglass, tag: NET.tag, current: NET.current, botReady,
+        useMessage: nets.useMessage(NET, s.id), stopMessage: stopMessage(s.id) }));
+      return reply(200, { network: NET.name, hourglass: NET.hourglass, tag: NET.tag, botReady, stopMessage: stopMessage("{id}"), sessions: mine });
     }
 
     const st = await readState();
@@ -175,7 +180,7 @@ return async (req, res, u) => {
     const ready = !!b && !ownerIsBot && st.keeper === b.address && st.operator === b.address;
     let eth = null;
     if (b) { try { eth = Number(BigInt(await evm.rpc(NET.rpc, "eth_getBalance", [b.address, "latest"]))) / 1e18; } catch (e) { /* ignore */ } }
-    const status = { network: NET.name, configured: !!b, bot: b ? b.address : null, botEth: eth, ready, ownerIsBot,
+    const status = { network: NET.name, hourglass: NET.hourglass, version: NET.version, tag: NET.tag, current: NET.current, configured: !!b, bot: b ? b.address : null, botEth: eth, ready, ownerIsBot,
       sessionsAllowed: nets.sessionsAllowed(NET),
       owner: st.owner, keeper: st.keeper, operator: st.operator, paused: st.paused, sessionCount: st.sessionCount,
       prices: st.prices.map(({ raw, ...p }) => p) };
@@ -218,8 +223,34 @@ return async (req, res, u) => {
 }
 
 const handlers = {};
-module.exports = (req, res) => {
+const handlerFor = (NET) => (handlers[NET.tag] = handlers[NET.tag] || forNet(NET));
+
+// Runs one contract's handler and returns its JSON instead of sending it.
+function capture(NET, req, u) {
+  return new Promise((resolve) => {
+    const fake = { statusCode: 200, setHeader() {}, end(body) { let j = null; try { j = JSON.parse(body); } catch (e) { j = { error: String(body) }; } resolve({ code: this.statusCode, body: j }); } };
+    Promise.resolve(handlerFor(NET)(req, fake, u)).catch((e) => resolve({ code: 502, body: { error: String((e && e.message) || e) } }));
+  });
+}
+
+module.exports = async (req, res) => {
   const u = new URL(req.url, "http://x");
-  const NET = nets.pick(u);
-  return (handlers[NET.name] = handlers[NET.name] || forNet(NET))(req, res, u);
+  const action = u.searchParams.get("action") || "tick";
+  const list = nets.all(u);
+  // With ?hg=, or with a single contract on the network, behave exactly as before.
+  if (u.searchParams.get("hg") || list.length < 2 || (action !== "tick" && action !== "sessions")) return handlerFor(nets.pick(u))(req, res, u);
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Cache-Control", "no-store");
+  const results = [];
+  for (const NET of list) results.push({ NET, ...(await capture(NET, req, u)) });   // one at a time: they share the bot's nonce
+  const [cur, ...older] = results;
+  if (action === "sessions") {
+    if (cur.code !== 200) { res.statusCode = cur.code; return res.end(JSON.stringify(cur.body)); }
+    const sessions = results.flatMap((r) => (r.code === 200 && r.body.sessions) || []);
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ...cur.body, sessions }));
+  }
+  res.statusCode = cur.code;
+  res.end(JSON.stringify({ ...cur.body, older: older.map((r) => ({ hourglass: r.NET.hourglass, tag: r.NET.tag, code: r.code,
+    done: r.body.done || [], errors: r.body.errors || (r.body.error ? [r.body.error] : []), note: r.body.note })) }));
 };

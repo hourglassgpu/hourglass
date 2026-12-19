@@ -20,7 +20,11 @@
   const eth = () => window.ethereum;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const NET = encodeURIComponent(C.NETWORK);
-  const signText = (verb, id) => `Hourglass ${C.NETWORK}: ${verb} session #${id}`;
+  // A network can have an earlier Hourglass contract next to the current one. Sessions are keyed "<contract>:<id>".
+  const CUR = C.HOURGLASS_ADDRESS.toLowerCase();
+  const keyOf = (hg, id) => `${(hg || CUR).toLowerCase()}:${id}`;
+  const hgParam = (hg) => (hg && hg.toLowerCase() !== CUR ? `&hg=${hg}` : "");
+  const hexOf = (text) => "0x" + Array.from(new TextEncoder().encode(text)).map((x) => x.toString(16).padStart(2, "0")).join("");
 
   function msg(el, text, kind) { if (!el) return; el.textContent = text; el.className = "msg show " + (kind || ""); }
   function toast(text) {
@@ -138,10 +142,9 @@
       else $("#lv-start").disabled = !lots.length;
       draw();
     }).catch(() => {});
-    async function signUse(id, a) {
-      const text = signText("use", id);
-      const hexMsg = "0x" + Array.from(new TextEncoder().encode(text)).map((x) => x.toString(16).padStart(2, "0")).join("");
-      return eth().request({ method: "personal_sign", params: [hexMsg, a] });
+    const byKey = (k) => sessions.find((x) => x.key === k);
+    async function signUse(s, a) {
+      return eth().request({ method: "personal_sign", params: [hexOf(s.useMessage || `Hourglass ${C.NETWORK}: use session #${s.id}`), a] });
     }
 
     async function load() {
@@ -154,17 +157,32 @@
       }
       try {
         const [ser, ses] = await Promise.all([getJSON(`/api/series?net=${NET}&owner=${me}`), getJSON(`/api/keeper?action=sessions&net=${NET}&user=${me}`)]);
-        lots = (ser.series || []).filter((s) => s.balance > 0 && s.expiry > Date.now());
-        const symbols = {}; (ser.series || []).forEach((s) => (symbols[s.id] = s.symbol));
-        sessions = (ses.sessions || []).map((s) => ({ ...s, symbol: symbols[s.seriesId] || "series " + s.seriesId }));
-        botReady = !!ses.botReady;
-        const openIds = sessions.filter((x) => x.open).map((x) => x.id);
-        pods = openIds.length ? ((await getJSON(`/api/gpu?action=pods&net=${NET}&ids=${openIds.join(",")}`).catch(() => ({ pods: {} }))).pods || {}) : {};
+        const groups = [{ hourglass: C.HOURGLASS_ADDRESS, series: ser.series || [] }, ...(ser.older || []).map((o) => ({ ...o, older: true }))];
+        const symbols = {};
+        lots = [];
+        groups.forEach((g) => (g.series || []).forEach((s) => {
+          symbols[keyOf(g.hourglass, s.id)] = s.symbol;
+          if (s.balance > 0 && s.expiry > Date.now()) lots.push({ ...s, hg: g.hourglass, older: !!g.older, key: keyOf(g.hourglass, s.id) });
+        }));
+        sessions = (ses.sessions || []).map((s) => ({ ...s, key: keyOf(s.hourglass, s.id), older: !!s.hourglass && s.hourglass.toLowerCase() !== CUR,
+          botReady: s.botReady != null ? s.botReady : !!ses.botReady, symbol: symbols[keyOf(s.hourglass, s.seriesId)] || "series " + s.seriesId }));
+        botReady = sessions.filter((x) => x.open).every((x) => x.botReady) && !!ses.botReady;
+        pods = {};
+        const openBy = {};
+        sessions.filter((x) => x.open).forEach((x) => (openBy[x.hourglass || CUR] = openBy[x.hourglass || CUR] || []).push(x.id));
+        await Promise.all(Object.entries(openBy).map(async ([hg, ids]) => {
+          const r = await getJSON(`/api/gpu?action=pods&net=${NET}${hgParam(hg)}&ids=${ids.join(",")}`).catch(() => ({ pods: {} }));
+          Object.entries(r.pods || {}).forEach(([id, p]) => (pods[keyOf(hg, id)] = p));
+        }));
       } catch (e) { msg(out, "Couldn't load from the chain: " + e.message, "err"); return; }
       const keep = lot.value;
-      lot.innerHTML = lots.length ? lots.map((s) => `<option value="${s.id}">${esc(s.symbol)} · ${hrs(s.balance)} available</option>`).join("")
+      lot.innerHTML = lots.length ? lots.map((s) => `<option value="${s.key}">${esc(s.symbol)}${s.older ? " (earlier contract)" : ""} · ${hrs(s.balance)} available</option>`).join("")
         : `<option value="">No hour tokens yet: buy some first</option>`;
-      if (keep && lots.some((s) => String(s.id) === keep)) lot.value = keep;
+      const want = new URLSearchParams(location.search).get("lot") || "";   // from My hours: "s<id>" or "<contract>:s<id>"
+      const m = /^(?:(0x[0-9a-fA-F]{40}):)?s(\d+)$/.exec(want);
+      const pre = m ? keyOf(m[1], m[2]) : "";
+      if (keep && lots.some((s) => s.key === keep)) lot.value = keep;
+      else if (pre && lots.some((s) => s.key === pre)) lot.value = pre;
       $("#lv-start").disabled = !lots.length || !canStart();
       draw();
     }
@@ -173,65 +191,67 @@
       if (!me) return;
       const now = Date.now();
       const open = sessions.filter((s) => s.open), closed = sessions.filter((s) => !s.open).slice(0, 8);
-      const bot = botReady ? "" : `<div class="msg show err" style="margin:0 0 12px">The keeper bot isn't connected yet, so sessions can't be stopped and settled. Your hours stay safe in escrow and come back automatically after 7 days if nobody settles.</div>`;
+      const bot = botReady || !open.length ? "" : `<div class="msg show err" style="margin:0 0 12px">The keeper bot isn't connected yet, so sessions can't be stopped and settled. Your hours stay safe in escrow and come back automatically after 7 days if nobody settles.</div>`;
       list.innerHTML = bot + (open.length ? open.map((s) => {
         const used = Math.min(s.locked, Math.ceil(Math.max(1, (now - s.startedAt) / 6e4)) / 60);
         const ending = now >= s.startedAt + s.locked * 36e5;
         return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-          <div><b>Session #${s.id}</b> <span class="tag mono">${esc(s.symbol)}</span> <span class="pill live"><span class="dot"></span>${ending ? "Closing" : "Running"}</span></div>
-          <button class="btn small" data-stop="${s.id}" ${!botReady || busy[s.id] || ending ? "disabled" : ""}>${busy[s.id] ? "Stopping…" : "Stop and settle"}</button></div>
+          <div><b>Session #${s.id}</b> <span class="tag mono">${esc(s.symbol)}</span>${s.older ? ' <span class="tag">earlier contract</span>' : ""} <span class="pill live"><span class="dot"></span>${ending ? "Closing" : "Running"}</span></div>
+          <button class="btn small" data-stop="${s.key}" ${!s.botReady || busy[s.key] || ending ? "disabled" : ""}>${busy[s.key] ? "Stopping…" : "Stop and settle"}</button></div>
           <div class="row"><span class="muted">Started</span><b>${new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</b></div>
           <div class="row"><span class="muted">Used / locked</span><b>${hrs(used)} / ${hrs(s.locked)}</b></div>
           <div class="bar" style="margin:8px 0 12px"><i style="width:${Math.min(100, (used / s.locked) * 100)}%"></i></div>
           ${gpuBlock(s, ending)}</div>`;
       }).join("") : `<div class="card empty">No running sessions.</div>`) +
         (closed.length ? `<h3 style="margin-top:24px">Settled</h3><div class="card table-wrap"><table><thead><tr><th>Session</th><th>Token</th><th class="num">Locked</th><th>Started</th></tr></thead><tbody>
-          ${closed.map((s) => `<tr><td class="mono">#${s.id}</td><td class="mono">${esc(s.symbol)}</td><td class="num">${hrs(s.locked)}</td><td>${new Date(s.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}
+          ${closed.map((s) => `<tr><td class="mono">#${s.id}${s.older ? " <span class=\"tag\">earlier</span>" : ""}</td><td class="mono">${esc(s.symbol)}</td><td class="num">${hrs(s.locked)}</td><td>${new Date(s.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("")}
           </tbody></table></div><p class="note" style="margin-top:8px">Used hours are burned and the rest is back in your wallet. Check <a href="/hours">My hours</a>.</p>` : "");
-      $$("[data-stop]", list).forEach((b) => (b.onclick = () => stop(Number(b.dataset.stop))));
-      $$("[data-launch]", list).forEach((b) => (b.onclick = () => launch(Number(b.dataset.launch))));
-      $$("[data-open]", list).forEach((b) => (b.onclick = () => openAccess(Number(b.dataset.open))));
+      $$("[data-stop]", list).forEach((b) => (b.onclick = () => stop(b.dataset.stop)));
+      $$("[data-launch]", list).forEach((b) => (b.onclick = () => launch(b.dataset.launch)));
+      $$("[data-open]", list).forEach((b) => (b.onclick = () => openAccess(b.dataset.open)));
       $$("[data-copy]", list).forEach((b) => (b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied"); }));
     }
 
     function gpuBlock(s, ending) {
-      const p = pods[s.id], a = accessCache[s.id];
+      const p = pods[s.key], a = accessCache[s.key];
       if (ending) return `<div class="note">Hours used up. The keeper is closing this session and shutting the GPU down.</div>`;
       if (!gpuInfo || !gpuInfo.accepted) return `<div class="note">GPU provider not connected yet. The session still runs on the contract.</div>`;
-      if (!p) return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small primary" data-launch="${s.id}" ${busy["l" + s.id] ? "disabled" : ""}>${busy["l" + s.id] ? "Starting GPU…" : "Launch GPU"}</button><span class="note">Sign once in your wallet to start the GPU.</span></div>`;
+      if (!p) return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small primary" data-launch="${s.key}" ${busy["l" + s.key] ? "disabled" : ""}>${busy["l" + s.key] ? "Starting GPU…" : "Launch GPU"}</button><span class="note">Sign once in your wallet to start the GPU.</span></div>`;
       const st = String(p.status || "").toUpperCase();
       if (st === "FAILED") return `<div class="msg show err" style="margin:0">${esc(p.note || "No free GPU right now.")}</div>`;
       if (st !== "RUNNING") return `<div class="note"><span class="pill"><span class="dot"></span>starting</span> ${esc(p.note || "GPU is starting. This usually takes 1–3 minutes.")}</div>`;
-      if (!a) return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small primary" data-open="${s.id}">Show access</button><span class="note">GPU is running${p.gpu ? " (" + esc(p.gpu) + ")" : ""}. Sign to see your login.</span></div>`;
+      if (!a) return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn small primary" data-open="${s.key}">Show access</button><span class="note">GPU is running${p.gpu ? " (" + esc(p.gpu) + ")" : ""}. Sign to see your login.</span></div>`;
       return `<div class="row"><span class="muted">Jupyter</span><b><a href="${esc(a.jupyterUrl)}" target="_blank" rel="noopener">Open Jupyter Lab</a></b></div>
         <div class="row"><span class="muted">Password</span><b class="mono">${esc(a.password)} <button class="btn small" data-copy="${esc(a.password)}">Copy</button></b></div>
         ${a.ssh ? `<div class="row"><span class="muted">SSH</span><b class="mono" style="font-size:12px;word-break:break-all">${esc(a.ssh)}</b></div>` : `<div class="note">For terminal access, add your SSH public key before starting a session.</div>`}`;
     }
 
-    async function launch(id) {
+    async function launch(k) {
+      const s = byKey(k); if (!s) return;
       const a = await needAccount(); if (!a) return;
-      busy["l" + id] = true; draw();
+      busy["l" + k] = true; draw();
       try {
-        const sig = await signUse(id, a);
-        accessCache["sig" + id] = sig;
-        const r = await getJSON(`/api/gpu?action=launch&net=${NET}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, sig, sshKey: sshKey() }) });
-        pods[id] = r; toast("GPU requested. It usually takes 1–3 minutes.");
+        const sig = await signUse(s, a);
+        accessCache["sig" + k] = sig;
+        const r = await getJSON(`/api/gpu?action=launch&net=${NET}${hgParam(s.hourglass)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s.id, sig, sshKey: sshKey() }) });
+        pods[k] = r; toast("GPU requested. It usually takes 1–3 minutes.");
       } catch (e) { msg(out, errText(e), "err"); }
-      finally { delete busy["l" + id]; draw(); }
+      finally { delete busy["l" + k]; draw(); }
     }
-    async function openAccess(id) {
+    async function openAccess(k) {
+      const s = byKey(k); if (!s) return;
       const a = await needAccount(); if (!a) return;
       try {
-        const sig = accessCache["sig" + id] || await signUse(id, a);
-        accessCache["sig" + id] = sig;
-        accessCache[id] = await getJSON(`/api/gpu?action=access&net=${NET}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, sig }) });
+        const sig = accessCache["sig" + k] || await signUse(s, a);
+        accessCache["sig" + k] = sig;
+        accessCache[k] = await getJSON(`/api/gpu?action=access&net=${NET}${hgParam(s.hourglass)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s.id, sig }) });
         draw();
       } catch (e) { msg(out, errText(e), "err"); }
     }
 
     $("#lv-start").onclick = async () => {
       const a = await needAccount(); if (!a) return;
-      const s = lots.find((x) => String(x.id) === lot.value);
+      const s = lots.find((x) => x.key === lot.value);
       const want = Math.round((Number(hoursIn.value) || 0) * 4) / 4;
       if (!canStart()) return msg(out, "GPU sessions aren't open yet.", "err");
       if (!s) return msg(out, "Pick hours to use first.", "err");
@@ -241,26 +261,25 @@
       try {
         msg(out, "Confirm in your wallet…");
         const amount = BigInt(Math.round(want * 4)) * 25n * 10n ** 16n;
-        await sendTx(a, C.HOURGLASS_ADDRESS, SEL.startSession + u256(s.id) + u256(amount));
+        await sendTx(a, s.hg, SEL.startSession + u256(s.id) + u256(amount));
         msg(out, `Session started: ${hrs(want)} of ${s.symbol} locked in escrow.`, "ok");
         await load();
       } catch (e) { msg(out, errText(e), "err"); }
       finally { b.disabled = false; }
     };
 
-    async function stop(id) {
+    async function stop(k) {
+      const s0 = byKey(k); if (!s0) return;
       const a = await needAccount(); if (!a) return;
-      busy[id] = true; draw();
+      busy[k] = true; draw();
       try {
-        const text = signText("stop", id);
-        const hexMsg = "0x" + Array.from(new TextEncoder().encode(text)).map((x) => x.toString(16).padStart(2, "0")).join("");
-        const sig = await eth().request({ method: "personal_sign", params: [hexMsg, a] });
-        const r = await getJSON(`/api/keeper?action=stop&net=${NET}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, sig }) });
+        const sig = await eth().request({ method: "personal_sign", params: [hexOf(s0.stopMessage || `Hourglass ${C.NETWORK}: stop session #${s0.id}`), a] });
+        const r = await getJSON(`/api/keeper?action=stop&net=${NET}${hgParam(s0.hourglass)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s0.id, sig }) });
         toast(`Stopping: ${hrs(r.used)} used, ${hrs(r.returned)} coming back`);
-        for (let i = 0; i < 20; i++) { await sleep(2500); await load(); const s = sessions.find((x) => x.id === id); if (s && !s.open) break; }
+        for (let i = 0; i < 20; i++) { await sleep(2500); await load(); const s = byKey(k); if (s && !s.open) break; }
         toast("Settled. Unused hours are back in your wallet.");
       } catch (e) { msg(out, errText(e), "err"); }
-      finally { delete busy[id]; draw(); }
+      finally { delete busy[k]; draw(); }
     }
 
     document.addEventListener("hg:wallet", load);

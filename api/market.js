@@ -1,13 +1,9 @@
-// GET /api/market?net=testnet|mainnet[&owner=0x…]
+// GET /api/market?net=testnet|mainnet[&hg=0x…][&owner=0x…]
 // Reads the HourMarket listings, the Hourglass series they belong to and (optionally) one wallet's
 // hour-token balances, so the Market page makes one request to this site instead of calling the chain.
-// Keep the addresses in step with config.js.
-const NETS = {
-  mainnet: { rpc: "https://rpc.mainnet.chain.robinhood.com", hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E",
-    market: "0xAd488e6A54c96c27EB1570B10480B2f0117B09a8" },
-  testnet: { rpc: "https://rpc.testnet.chain.robinhood.com", hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD",
-    market: "0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF" },
-};
+// Each Hourglass contract has its own market. Without ?hg= this is the current contract's market
+// (see _lib/nets.js for the addresses).
+const nets = require("./_lib/nets");
 const SEL = { getListings: "0xc4b04518", listingCount: "0xa9b07c26", feeBps: "0x24a9d853", paused: "0x5c975abb",
   seriesCount: "0xd7f2c0ef", series: "0xdc22cb6a", quote: "0xed1bd76c", symbol: "0x95d89b41", balanceOf: "0x70a08231" };
 
@@ -49,11 +45,12 @@ async function batchCall(rpc, calls) {
 module.exports = async (req, res) => {
   const u = new URL(req.url, "http://x");
   const netName = u.searchParams.get("net") === "testnet" ? "testnet" : "mainnet";
+  u.searchParams.set("net", netName);
   const owner = u.searchParams.get("owner");
-  const n = NETS[netName];
+  const n = nets.pick(u);
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
-  if (!n.market) { res.statusCode = 200; return res.end(JSON.stringify({ network: netName, market: "", listings: [], series: [] })); }
+  if (!n.market) { res.statusCode = 200; return res.end(JSON.stringify({ network: netName, hourglass: n.hourglass, market: "", listings: [], series: [] })); }
   try {
     const [cntHex, feeHex, pausedHex, scHex] = await batchCall(n.rpc, [{ to: n.market, data: SEL.listingCount },
       { to: n.market, data: SEL.feeBps }, { to: n.market, data: SEL.paused }, { to: n.hourglass, data: SEL.seriesCount }]);
@@ -95,7 +92,7 @@ module.exports = async (req, res) => {
       series.forEach((s, i) => { balances[s.id] = bRes[i] ? big(words(bRes[i])[0]).toString() : "0"; });
     }
     res.statusCode = 200;
-    res.end(JSON.stringify({ network: netName, market: n.market, feeBps: feeHex ? Number(big(words(feeHex)[0])) : 0,
+    res.end(JSON.stringify({ network: netName, hourglass: n.hourglass, market: n.market, feeBps: feeHex ? Number(big(words(feeHex)[0])) : 0,
       paused: pausedHex ? big(words(pausedHex)[0]) === 1n : false, listings, series, balances }));
   } catch (e) {
     res.statusCode = 502;

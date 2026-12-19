@@ -7,7 +7,7 @@
   const E = window.ethers;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const GPU = ["RTX 4090", "A100 80GB", "H100"];
+  const GPU = ["RTX 4090", "A100 80GB", "H100", "H200", "B200"];
   $("#mk-live").hidden = false;
   $("#mk-soon").hidden = true;
 

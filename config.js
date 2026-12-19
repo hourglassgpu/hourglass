@@ -11,6 +11,7 @@
       EXPLORER: "https://robinhoodchain.blockscout.com",
       USDG_ADDRESS: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
       HOURGLASS_ADDRESS: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", // v2, deployed 2026-12-17 (v1 was 0x156B20f50051f0D49B53F20F1722A65bcAc92840)
+      HOURGLASS_VERSION: 2,    // 3 and up sells H200 and B200 too
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16; must match the contract
       EXPIRY_FEE_BPS: 500,
       MARKET_ADDRESS: "0xAd488e6A54c96c27EB1570B10480B2f0117B09a8", // HourMarket, deployed 2026-12-18; empty = Market page shows indicative prices
@@ -23,6 +24,7 @@
       EXPLORER: "https://explorer.testnet.chain.robinhood.com",
       USDG_ADDRESS: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e",      // test USDG (MockUSDG)
       HOURGLASS_ADDRESS: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD", // deployed 2026-12-16
+      HOURGLASS_VERSION: 1,
       MARKUP_BPS: 500,         // set with setFees on 2026-12-16
       EXPIRY_FEE_BPS: 500,
       MARKET_ADDRESS: "0xBA327C9c80B1AADF2b63478FBCD6B831A593d3aF", // HourMarket (v1/v2-compatible), deployed 2026-12-18

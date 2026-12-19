@@ -1,4 +1,5 @@
-// GPU launcher (RunPod) for testnet and mainnet. Every call takes ?net=testnet|mainnet (testnet if missing).
+// GPU launcher (RunPod) for testnet and mainnet. Every call takes ?net=testnet|mainnet (testnet if missing)
+// and optionally ?hg=0x… to pick an older Hourglass contract on that network (see _lib/nets.js).
 //   GET  /api/gpu?action=status                 is the RunPod key set and accepted (never returns it)
 //   GET  /api/gpu?action=pods&ids=1,2,3         public status of the GPUs for those sessions
 //   POST /api/gpu?action=launch {id, sig, sshKey?}  start the GPU for an open session
@@ -17,7 +18,8 @@ const words = (h) => ((h || "").replace(/^0x/, "").match(/.{64}/g) || []);
 const big = (w) => BigInt("0x" + (w || "0"));
 
 function forNet(NET) {
-const useMessage = (id) => `Hourglass ${NET.name}: use session #${id}`;
+const T = NET.tag;   // names this contract's GPUs and signed messages
+const useMessage = (id) => nets.useMessage(NET, id);
 const label = NET.name === "mainnet" ? "" : "Testnet ";
 const ethCall = (data) => evm.rpc(NET.rpc, "eth_call", [{ to: NET.hourglass, data }, "latest"]);
 
@@ -40,7 +42,7 @@ async function checkPod(sid, p) {
   view.status = String(p.status || "").toUpperCase() === "RUNNING" ? "STARTING" : p.status;
   const age = (Date.now() - Date.parse(p.createdAt || p.startedAt || 0)) / 1000;
   if (!(age > STUCK_AFTER)) return view;
-  const lines = await rp.logs(p.id, NET.name, sid, 20).catch(() => []);
+  const lines = await rp.logs(p.id, T, sid, 20).catch(() => []);
   // Retry elsewhere if the machine had no free GPU, or if the container keeps failing to start there.
   if (!lines.some((l) => /not enough GPUs free|no longer any instances available|insufficient capacity|error starting container|OCI runtime create failed/i.test(l))) return view;
   const full = await rp.getPod(p.id).catch(() => p);
@@ -50,11 +52,11 @@ async function checkPod(sid, p) {
   if (attempt > 3 || !(stopAt - Date.now() / 1000 > 180)) return { ...view, status: "FAILED", note: "No free GPU right now. Stop the session to get your hours back." };
   const s = await readSession(sid);
   if (!s || !s.open) return { ...view, status: "TERMINATED" };
-  const np = await rp.createPod({ net: NET.name, sessionId: sid, gpu: s.gpu, stopAt, sshKey: env.PUBLIC_KEY || "", attempt });
+  const np = await rp.createPod({ net: T, sessionId: sid, gpu: s.gpu, stopAt, sshKey: env.PUBLIC_KEY || "", attempt });
   return { ...np, status: "STARTING", note: attempt >= 3 ? "Retrying on a data-centre GPU." : "That machine was busy. Trying another one." };
 }
 
-const findPod = async (id) => (await rp.listPods()).find((p) => p.name === rp.podName(NET.name, id) && rp.active(p)) || null;
+const findPod = async (id) => (await rp.listPods()).find((p) => p.name === rp.podName(T, id) && rp.active(p)) || null;
 
 // Can sessions on this network be settled? Testnet keeps its old behaviour; mainnet needs the bot in both roles.
 async function botReady() {
@@ -72,11 +74,11 @@ return async (req, res, u) => {
   const reply = (code, obj) => { res.statusCode = code; res.end(JSON.stringify(obj)); };
   try {
     if (action === "status") {
-      if (!rp.key()) return reply(200, { network: NET.name, provider: "runpod", configured: false, accepted: false, live: false });
+      if (!rp.key()) return reply(200, { network: NET.name, hourglass: NET.hourglass, tag: T, provider: "runpod", configured: false, accepted: false, live: false });
       try {
         const [pods, ready] = await Promise.all([rp.listPods(), botReady()]);
-        return reply(200, { network: NET.name, provider: "runpod", configured: true, accepted: true, botReady: ready, live: ready,
-          running: pods.filter((p) => rp.sessionOf(NET.name, p.name) != null && rp.active(p)).length,
+        return reply(200, { network: NET.name, hourglass: NET.hourglass, tag: T, provider: "runpod", configured: true, accepted: true, botReady: ready, live: ready,
+          running: pods.filter((p) => rp.onNet(NET.name, p.name) && rp.active(p)).length,
           limits: { gpus: rp.ALLOWED(NET.name).map((g) => rp.GPU[g].name), maxPods: rp.MAX_PODS(NET.name), maxHours: rp.MAX_HOURS(NET.name) } });
       } catch (e) { return reply(200, { network: NET.name, provider: "runpod", configured: true, accepted: false, live: false, httpStatus: e.status || null }); }
     }
@@ -87,19 +89,19 @@ return async (req, res, u) => {
       const pods = await rp.listPods();
       const out = {};
       for (const p of pods) {
-        const sid = rp.sessionOf(NET.name, p.name);
+        const sid = rp.sessionOf(T, p.name);
         if (sid == null || !ids.includes(sid) || !rp.active(p)) continue;
         const v = await checkPod(sid, p);
-        out[sid] = { ...rp.access(NET.name, sid, v, false), status: v.status, note: v.note };
+        out[sid] = { ...rp.access(T, sid, v, false), status: v.status, note: v.note };
       }
-      return reply(200, { network: NET.name, pods: out });
+      return reply(200, { network: NET.name, hourglass: NET.hourglass, pods: out });
     }
 
     if (action === "logs") {
       const sid = Number(u.searchParams.get("id"));
       const pod = await findPod(sid);
       if (!pod) return reply(404, { error: "No GPU for this session." });
-      return reply(200, { podId: pod.id, status: pod.status, lines: await rp.logs(pod.id, NET.name, sid) });
+      return reply(200, { podId: pod.id, status: pod.status, lines: await rp.logs(pod.id, T, sid) });
     }
 
     if (action !== "launch" && action !== "access") return reply(400, { error: "Unknown action" });
@@ -120,24 +122,24 @@ return async (req, res, u) => {
         const v = await checkPod(id, full).catch(() => null);
         return reply(409, { error: (v && v.note) || "The GPU is still starting. Try again in a minute.", status: (v && v.status) || "STARTING" });
       }
-      return reply(200, rp.access(NET.name, id, full, true));
+      return reply(200, rp.access(T, id, full, true));
     }
 
     // launch
     if (!s.open) return reply(409, { error: "This session is closed." });
     const existing = await findPod(id);
-    if (existing) return reply(200, rp.access(NET.name, id, existing, false));
+    if (existing) return reply(200, rp.access(T, id, existing, false));
     if (!(await botReady())) return reply(503, { error: "GPU sessions aren't open on this network yet." });
     if (!rp.ALLOWED(NET.name).includes(s.gpu)) return reply(400, { error: `${label}GPUs are limited to ${rp.ALLOWED(NET.name).map((g) => rp.GPU[g].name).join(", ")} for now.` });
     if (s.locked > rp.MAX_HOURS(NET.name)) return reply(400, { error: `${label}GPU sessions are limited to ${rp.MAX_HOURS(NET.name)} h. Start a shorter session.` });
     const now = Math.floor(Date.now() / 1000);
     if (s.endsAt - now < 120) return reply(400, { error: "Less than 2 minutes left in this session." });
-    const running = (await rp.listPods()).filter((p) => rp.sessionOf(NET.name, p.name) != null && rp.active(p));
+    const running = (await rp.listPods()).filter((p) => rp.onNet(NET.name, p.name) && rp.active(p));
     if (running.length >= rp.MAX_PODS(NET.name)) return reply(429, { error: "All GPUs are busy right now. Try again in a few minutes." });
     let sshKey = String((body && body.sshKey) || "").trim();
     if (sshKey && !/^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp\d+) [A-Za-z0-9+/=]+( [^\n]{0,100})?$/.test(sshKey)) return reply(400, { error: "That doesn't look like an SSH public key." });
-    const pod = await rp.createPod({ net: NET.name, sessionId: id, gpu: s.gpu, stopAt: s.endsAt + 60, sshKey });
-    return reply(201, rp.access(NET.name, id, pod, false));
+    const pod = await rp.createPod({ net: T, sessionId: id, gpu: s.gpu, stopAt: s.endsAt + 60, sshKey });
+    return reply(201, rp.access(T, id, pod, false));
   } catch (e) {
     return reply(502, { error: String((e && e.message) || e) });
   }
@@ -148,5 +150,5 @@ const handlers = {};
 module.exports = (req, res) => {
   const u = new URL(req.url, "http://x");
   const NET = nets.pick(u);
-  return (handlers[NET.name] = handlers[NET.name] || forNet(NET))(req, res, u);
+  return (handlers[NET.tag] = handlers[NET.tag] || forNet(NET))(req, res, u);
 };

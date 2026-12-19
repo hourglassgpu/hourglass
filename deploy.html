@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deploy · Hourglass</title>
+<title>Deploy v3 · Hourglass</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
   .dstep .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
   .kv { font:500 13px var(--mono); background:var(--bg2); border-radius:12px; padding:10px 12px; word-break:break-all; margin-top:10px; }
   .kv a { color:var(--ember); }
-  .inline { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .inline { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
   .inline input { height:42px; }
   .srow { display:grid; grid-template-columns:1fr 90px 120px; gap:10px; align-items:center; padding:8px 0; border-bottom:1px dashed var(--line); font-size:14px; }
   .srow:last-child { border-bottom:0; }
@@ -42,7 +42,8 @@
   .warnbox { border:1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); background:color-mix(in srgb, var(--bad) 6%, var(--card)); border-radius:14px; padding:12px 14px; font-size:14px; margin-top:12px; }
   .check { display:flex; gap:10px; align-items:flex-start; font-size:14px; color:var(--text); margin-top:12px; }
   .check input { width:18px; height:18px; margin-top:2px; flex:none; }
-  @media (max-width:560px) { .dstep { padding:20px 16px 18px 16px; } .dstep .n { position:static; margin-bottom:10px; } .inline { grid-template-columns:1fr; } .srow { grid-template-columns:1fr 70px 90px; } .netpick { grid-template-columns:1fr; } }
+  @media (max-width:760px) { .inline { grid-template-columns:repeat(3,1fr); } }
+  @media (max-width:560px) { .dstep { padding:20px 16px 18px 16px; } .dstep .n { position:static; margin-bottom:10px; } .inline { grid-template-columns:1fr 1fr; } .srow { grid-template-columns:1fr 70px 90px; } .netpick { grid-template-columns:1fr; } }
 </style>
 </head>
 <body data-page="deploy">
@@ -54,8 +55,8 @@
 
   <div class="page-head" style="margin-top:20px">
     <div class="eyebrow">Deploy</div>
-    <h1 style="font-size:clamp(32px,5vw,52px)">Deploy Hourglass from your wallet.</h1>
-    <p>Each step is one button and one wallet approval. Your key never leaves your wallet. Start on testnet, where gas is free. Progress is saved in this browser, so you can stop and come back.</p>
+    <h1 style="font-size:clamp(32px,5vw,52px)">Deploy Hourglass v3 from your wallet.</h1>
+    <p>v3 adds H200 and B200, and lets the owner add more GPUs later without a new contract. Each step is one button and one wallet approval. Your key never leaves your wallet. Start on testnet, where gas is free. Progress is saved in this browser, so you can stop and come back.</p>
   </div>
 
   <div class="dsteps">
@@ -72,7 +73,7 @@
 
     <div class="card dstep locked" id="s2"><span class="n">2</span>
       <h3>Prepare the contracts</h3>
-      <p>Your browser compiles the same Hourglass.sol that passed Claude's tests: Solidity 0.8.24, optimizer 200 runs, EVM cancun. Takes 10 to 30 seconds.</p>
+      <p>Your browser compiles <a href="/contracts/HourglassV3.sol" target="_blank" rel="noopener">HourglassV3.sol</a>, the version that passed Claude's automated tests (v3test.js in the <a href="https://github.com/hourglassgpu/hourglass" target="_blank" rel="noopener">GitHub repo</a>): Solidity 0.8.24, optimizer 200 runs, EVM cancun. Takes 10 to 30 seconds.</p>
       <div class="acts"><button class="btn primary" id="d-compile">Compile</button></div>
       <div class="kv" id="d-compiled" hidden></div>
     </div>
@@ -88,31 +89,33 @@
     </div>
 
     <div class="card dstep locked" id="s4"><span class="n">4</span>
-      <h3>Deploy Hourglass</h3>
+      <h3>Deploy Hourglass v3</h3>
       <p>Keeper posts daily prices. Operator settles GPU sessions. On testnet, use your own address for both. Your wallet becomes the owner.</p>
       <div class="field"><label for="d-keeper">Keeper address</label><input id="d-keeper" placeholder="0x…" autocomplete="off"></div>
       <div class="field"><label for="d-operator">Operator address</label><input id="d-operator" placeholder="0x…" autocomplete="off"></div>
-      <div class="warnbox" id="d-mainwarn" hidden>Mainnet holds real money. Hourglass passed Claude's tests but has not had a security audit. Get it reviewed before buyers deposit USDG.</div>
+      <div class="warnbox" id="d-mainwarn" hidden>Mainnet holds real money. Hourglass v3 passed Claude's automated tests but has not had a security audit. Get it reviewed before buyers deposit USDG.</div>
       <label class="check" id="d-ackwrap" hidden><input type="checkbox" id="d-ack"><span>I understand the contract is unaudited and I'm deploying it at my own risk.</span></label>
-      <div class="acts"><button class="btn primary" id="d-deploy">Deploy Hourglass</button></div>
-      <div class="field" style="margin:14px 0 0"><label for="d-hg">Hourglass address (filled in after deploying, or paste one to continue)</label><input id="d-hg" placeholder="0x…" autocomplete="off"></div>
+      <div class="acts"><button class="btn primary" id="d-deploy">Deploy Hourglass v3</button></div>
+      <div class="field" style="margin:14px 0 0"><label for="d-hg">Hourglass v3 address (filled in after deploying, or paste one to continue)</label><input id="d-hg" placeholder="0x…" autocomplete="off"></div>
     </div>
 
     <div class="card dstep locked" id="s5"><span class="n">5</span>
       <h3>Post today's GPU prices</h3>
-      <p>Filled in from the live price feed, in USD per GPU-hour. Three approvals, one per GPU. Prices go stale after 26 hours, so the keeper must post daily.</p>
+      <p>Filled in from the live price feed, in USD per GPU-hour. Five approvals, one per GPU. Prices go stale after 26 hours, so the keeper must post daily.</p>
       <div class="inline">
         <div class="field" style="margin:0"><label for="d-p0">RTX 4090</label><input id="d-p0" inputmode="decimal"></div>
         <div class="field" style="margin:0"><label for="d-p1">A100 80GB</label><input id="d-p1" inputmode="decimal"></div>
         <div class="field" style="margin:0"><label for="d-p2">H100</label><input id="d-p2" inputmode="decimal"></div>
+        <div class="field" style="margin:0"><label for="d-p3">H200</label><input id="d-p3" inputmode="decimal"></div>
+        <div class="field" style="margin:0"><label for="d-p4">B200</label><input id="d-p4" inputmode="decimal"></div>
       </div>
       <div class="kv" id="d-onchain">On-chain prices: not read yet</div>
       <div class="acts"><button class="btn primary" id="d-prices">Post prices</button></div>
     </div>
 
     <div class="card dstep locked" id="s6"><span class="n">6</span>
-      <h3>Create the 9 series</h3>
-      <p>Three GPUs, each with 30, 90 and 180-day expiries counted from the moment you create them. Set how many hours each series can sell. One approval per series. If you stop halfway, it picks up where it left off.</p>
+      <h3>Create the 15 series</h3>
+      <p>Five GPUs, each with 30, 90 and 180-day expiries counted from the moment you create them. Set how many hours each series can sell. One approval per series. If you stop halfway, it picks up where it left off.</p>
       <div id="d-series"></div>
       <div class="acts"><button class="btn primary" id="d-create">Create series</button></div>
     </div>
@@ -120,7 +123,7 @@
     <div class="card dstep locked" id="s7"><span class="n">7</span>
       <h3>Fees (optional)</h3>
       <p>The markup is added to every purchase. The swap-back fee applies when expired hours are swapped back to USDG. A series keeps these fees once it has buyers, and after that they can only go down.</p>
-      <div class="inline" style="grid-template-columns:1fr 1fr">
+      <div class="inline" style="grid-template-columns:1fr 1fr !important">
         <div class="field" style="margin:0"><label for="d-markup">Markup %</label><input id="d-markup" inputmode="decimal" value="5"></div>
         <div class="field" style="margin:0"><label for="d-xfee">Swap-back fee %</label><input id="d-xfee" inputmode="decimal" value="5"></div>
       </div>
@@ -129,7 +132,7 @@
 
     <div class="card dstep locked" id="s8"><span class="n">8</span>
       <h3>Send the details to Claude</h3>
-      <p>These are public addresses only. Copy them and paste them into the chat. Claude will switch the site from demo mode to live.</p>
+      <p>These are public addresses only. Copy them and paste them into the chat. Claude will switch the site over to v3.</p>
       <div class="kv" id="d-summary" style="white-space:pre-wrap"></div>
       <div class="acts"><button class="btn primary" id="d-copy">Copy details</button></div>
     </div>

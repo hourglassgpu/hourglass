@@ -4,12 +4,17 @@
   const LIVE = /^0x[0-9a-fA-F]{40}$/.test(C.HOURGLASS_ADDRESS || "");
   const PAGE = document.body.dataset.page || "home";
 
-  const GPUS = [
+  // Contract GPU ids 0..4. Contracts before v3 only know the first three.
+  const GPU_LIST = [
     { id: 0, key: "rtx4090", name: "RTX 4090", token: "hRTX4090", blurb: "24GB · inference and image models" },
     { id: 1, key: "a100", name: "A100 80GB", token: "hA100", blurb: "80GB · fine-tuning workhorse" },
     { id: 2, key: "h100", name: "H100", token: "hH100", blurb: "80GB · training and large models" },
+    { id: 3, key: "h200", name: "H200", token: "hH200", blurb: "141GB · large models, long context" },
+    { id: 4, key: "b200", name: "B200", token: "hB200", blurb: "180GB · Blackwell, fastest training" },
   ];
-  const FALLBACK = { rtx4090: 0.62, a100: 1.5, h100: 3.96 };
+  const GPUS = GPU_LIST.slice(0, (C.HOURGLASS_VERSION || 2) >= 3 ? 5 : 3);   // sold on the current contract
+  const gpuOf = (id) => GPU_LIST[id] || GPU_LIST[0];
+  const FALLBACK = { rtx4090: 0.62, a100: 1.5, h100: 3.96, h200: 4.64, b200: 9.54 };
 
   // Function selectors (keccak-256, first 4 bytes)
   const SEL = {
@@ -232,7 +237,7 @@
       const r = await fetch(`/api/series?net=${encodeURIComponent(C.NETWORK || "mainnet")}${fresh ? "&fresh=1" : ""}`);
       const j = await r.json();
       if (r.ok && j.hourglass && j.hourglass.toLowerCase() === C.HOURGLASS_ADDRESS.toLowerCase() && Array.isArray(j.series)) {
-        CHAIN_SERIES = j.series.map((s) => ({ ...s, gpuKey: (GPUS[s.gpu] || GPUS[0]).key }));
+        CHAIN_SERIES = j.series.map((s) => ({ ...s, gpuKey: gpuOf(s.gpu).key }));
         return CHAIN_SERIES;
       }
     } catch (e) { /* fall back to reading the chain directly */ }
@@ -250,7 +255,7 @@
       const token = "0x" + w[0].slice(24);
       const s = { id: i, token, gpu: Number(big(w[1])), premiumBps: Number(big(w[2])), expiry: Number(big(w[3])) * 1000,
         cap: Number(big(w[4])), sold: Number(big(w[5])), active: big(w[7]) !== 0n };
-      s.gpuKey = (GPUS[s.gpu] || GPUS[0]).key;
+      s.gpuKey = gpuOf(s.gpu).key;
       s.quote = qHex ? Number(big(words(qHex)[0])) / 10 ** dec : null;
       const hit = symCache[i];
       if (hit && hit.token === token) s.symbol = hit.symbol;
@@ -360,15 +365,16 @@
 
     // Market board
     const maxHigh = Math.max(...all.map((g) => g.high30d || g.price));
+    const canBuy = (k) => GPUS.some((x) => x.key === k);
     $("#board").innerHTML = all.map((g) => {
       const lo = g.low30d, hi = g.high30d;
       const bar = lo != null && hi != null
         ? `<span class="range" title="${usd(lo)} to ${usd(hi)}"><i style="left:${Math.max(0, Math.min(116, ((g.price - lo) / ((hi - lo) || 1)) * 116))}px"></i></span> <span class="muted mono" style="font-size:12px">${usd(lo)}–${usd(hi)}</span>`
         : `<span class="muted">—</span>`;
-      return `<tr><td><div class="gpu"><img src="/logo.svg" alt="" width="18" height="18"><b>${esc(g.name)}</b>${g.buyable ? "" : '<span class="tag">Tracked</span>'}</div></td>
+      return `<tr><td><div class="gpu"><img src="/logo.svg" alt="" width="18" height="18"><b>${esc(g.name)}</b>${canBuy(g.key) ? "" : '<span class="tag">Tracked</span>'}</div></td>
         <td class="num"><b>${usd(g.price)}</b></td><td class="num ${cls(g.change30d)}">${pct(g.change30d)}</td><td>${bar}</td>
-        <td class="num">${g.providers || "—"}</td><td class="num">${g.buyable ? usd(perHour(g.key, TERMS[1].premiumBps)) : "—"}</td>
-        <td style="text-align:right">${g.buyable ? `<a class="btn small primary" href="/buy?gpu=${g.key}">Lock</a>` : '<span class="tag">Coming later</span>'}</td></tr>`;
+        <td class="num">${g.providers || "—"}</td><td class="num">${canBuy(g.key) ? usd(perHour(g.key, TERMS[1].premiumBps)) : "—"}</td>
+        <td style="text-align:right">${canBuy(g.key) ? `<a class="btn small primary" href="/buy?gpu=${g.key}">Lock</a>` : '<span class="tag">Coming later</span>'}</td></tr>`;
     }).join("") || `<tr><td colspan="7">Prices unavailable right now.</td></tr>`;
     const src = (PRICES.sources || []).filter((s) => s.ok).map((s) => s.name.split(" ")[0]).join(" + ");
     $("#board-note").textContent = src ? `Live from ${src} · updated ${new Date(PRICES.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Showing cached prices";
@@ -557,8 +563,12 @@
           const r = await fetch(`/api/series?net=${encodeURIComponent(C.NETWORK || "mainnet")}&owner=${W.addr}`);
           const j = await r.json();
           if (r.ok && Array.isArray(j.series) && j.series.every((s) => s.balance != null)) {
-            table(j.series.filter((s) => s.balance > 0).map((s) => ({ symbol: s.symbol, gpu: (GPUS[s.gpu] || GPUS[0]).key,
-              hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id })));
+            const rows = j.series.filter((s) => s.balance > 0).map((s) => ({ symbol: s.symbol, gpu: gpuOf(s.gpu).key,
+              hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id }));
+            // Hours on an older Hourglass contract still work: they can be used on a GPU and swapped back.
+            (j.older || []).forEach((o) => (o.series || []).filter((s) => s.balance > 0).forEach((s) => rows.push({ symbol: s.symbol,
+              gpu: gpuOf(s.gpu).key, hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id, hg: o.hourglass })));
+            table(rows);
             return;
           }
         } catch (e) { /* fall back to reading the chain directly */ }
@@ -579,14 +589,14 @@
       $("#sum-lots").textContent = rows.length;
       box.innerHTML = `<div class="card table-wrap"><table><thead><tr><th>Token</th><th>GPU</th><th class="num">Hours</th><th class="num">Locked price</th><th class="num">Today</th><th>Expires</th><th></th></tr></thead><tbody>
         ${rows.map((r) => {
-          const g = GPUS.find((x) => x.key === r.gpu) || GPUS[0];
+          const g = GPU_LIST.find((x) => x.key === r.gpu) || GPU_LIST[0];
           const left = daysLeft(r.expiry), expired = left <= 0;
-          return `<tr><td class="mono">${esc(r.symbol)}</td><td>${g.name}</td><td class="num">${hrs(r.hours)}</td>
+          return `<tr><td class="mono">${esc(r.symbol)}${r.hg ? ' <span class="tag" title="Bought on the earlier Hourglass contract. It still works the same way.">earlier contract</span>' : ""}</td><td>${g.name}</td><td class="num">${hrs(r.hours)}</td>
             <td class="num">${r.perHour ? usd(r.perHour) : "—"}</td><td class="num">${usd(marketPrice(g.key))}</td>
             <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">(${left}d)</span>`}</td>
             <td style="text-align:right;white-space:nowrap">${expired
               ? `<button class="btn small" disabled title="Swap-back opens at launch">Swap back</button>`
-              : `<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
+              : `<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
         }).join("")}</tbody></table></div>
         <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit.</p>`;
     }
@@ -614,7 +624,7 @@
       const open = s.filter((x) => x.open), done = s.filter((x) => !x.open).slice(-5).reverse();
       list.innerHTML = (open.length ? open.map((x) => {
         const used = Math.min(x.locked, (Date.now() - x.start) / 36e5);
-        const g = GPUS.find((y) => y.key === x.gpu) || GPUS[0];
+        const g = GPU_LIST.find((y) => y.key === x.gpu) || GPU_LIST[0];
         return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div><b>${g.name}</b> <span class="tag mono">${esc(x.symbol)}</span> <span class="pill live"><span class="dot"></span>Running</span></div>
           <button class="btn small" data-stop="${x.id}">Stop and settle</button></div>
@@ -666,7 +676,7 @@
     }
     if (!rows.length) GPUS.forEach((g) => TERMS.forEach((t) => rows.push({ symbol: `${g.token}-${t.days}`, gpu: g.key, days: t.days, mint: perHour(g.key, t.premiumBps) })));
     $("#market-table").innerHTML = rows.map((r) => {
-      const g = GPUS.find((x) => x.key === r.gpu) || GPUS[0];
+      const g = GPU_LIST.find((x) => x.key === r.gpu) || GPU_LIST[0];
       const floor = marketPrice(g.key) * (1 - C.EXPIRY_FEE_BPS / 10000);
       return `<tr><td class="mono">${esc(r.symbol)}</td><td>${g.name}</td><td>${r.expiry ? day(r.expiry) : r.days + " days from mint"}</td>
         <td class="num">${usd(marketPrice(g.key))}</td><td class="num">${usd(r.mint)}</td><td class="num">${usd(floor)}</td>

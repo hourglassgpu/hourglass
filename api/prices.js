@@ -11,9 +11,9 @@ const GPUS = [
     match: (n) => n.includes("a100") && n.includes("80") },
   { id: 2, key: "h100", name: "H100", token: "hH100", gd: "nvidia-h100", buyable: true,
     match: (n) => n.includes("h100") && !n.includes("nvl") },
-  { id: 3, key: "h200", name: "H200", token: "hH200", gd: "nvidia-h200", buyable: false,
+  { id: 3, key: "h200", name: "H200", token: "hH200", gd: "nvidia-h200", buyable: true,
     match: (n) => n.includes("h200") },
-  { id: 4, key: "b200", name: "B200", token: "hB200", gd: "nvidia-b200", buyable: false,
+  { id: 4, key: "b200", name: "B200", token: "hB200", gd: "nvidia-b200", buyable: true,
     match: (n) => n.includes("b200") },
   { id: 5, key: "l40s", name: "L40S", token: "hL40S", gd: "nvidia-l40s", buyable: false,
     match: (n) => n.includes("l40s") },
@@ -24,7 +24,7 @@ const GPUS = [
 ];
 
 // Last known values (16 Dec 2026), used only if every source fails.
-const FALLBACK = { rtx4090: 0.62, a100: 1.5, h100: 3.96 };
+const FALLBACK = { rtx4090: 0.62, a100: 1.5, h100: 3.96, h200: 4.64, b200: 9.54 };   // h200/b200 from 19 Dec 2026
 
 function parseCsv(text) {
   const rows = [];

@@ -1,12 +1,9 @@
 // GET /api/series?net=testnet|mainnet[&owner=0x…][&fresh=1]
 // Reads every Hourglass series (and optionally one wallet's balances) in batched JSON-RPC calls,
 // so the browser makes one request to this site instead of dozens to the chain.
-// Keep the addresses in step with config.js.
-const NETS = {
-  mainnet: { rpc: "https://rpc.mainnet.chain.robinhood.com", hourglass: "0x2A0294BA2970BAbA4DbEA3CA0410bCea05d8357E", usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" },
-  testnet: { rpc: "https://rpc.testnet.chain.robinhood.com", hourglass: "0x4C2A8c4284959dF38FB46aA58C6510231a1a37dD",
-    usdg: "0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e" },
-};
+// `series` is the current contract. If the network also has older contracts (see _lib/nets.js), they come in
+// `older`, each with its own series, so holders can still use and swap back those hours.
+const nets = require("./_lib/nets");
 const SEL = { decimals: "0x313ce567", seriesCount: "0xd7f2c0ef", series: "0xdc22cb6a", quote: "0xed1bd76c",
   symbol: "0x95d89b41", balanceOf: "0x70a08231", version: "0xffa1ad74" };
 
@@ -45,16 +42,7 @@ async function batchCall(rpc, calls) {
   }
 }
 
-module.exports = async (req, res) => {
-  const u = new URL(req.url, "http://x");
-  const netName = u.searchParams.get("net") === "testnet" ? "testnet" : "mainnet";
-  const owner = u.searchParams.get("owner");
-  const fresh = u.searchParams.get("fresh") === "1";
-  const n = NETS[netName];
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Cache-Control", owner || fresh ? "no-store" : "public, s-maxage=15, stale-while-revalidate=60");
-  if (!n.hourglass) { res.statusCode = 200; return res.end(JSON.stringify({ network: netName, hourglass: "", series: [] })); }
-  try {
+async function readContract(n, owner) {
     const [decHex, countHex, verHex] = await batchCall(n.rpc, [{ to: n.usdg, data: SEL.decimals }, { to: n.hourglass, data: SEL.seriesCount },
       { to: n.hourglass, data: SEL.version }]);
     const version = verHex && words(verHex).length ? Number(big(words(verHex)[0])) : 1; // v1 has no VERSION()
@@ -82,8 +70,26 @@ module.exports = async (req, res) => {
       s.symbol = r3[i] ? decodeString(r3[i]) || "series " + i : "series " + i;
       if (withBal) s.balance = r3[count + i] ? Number(big(words(r3[count + i])[0])) / 1e18 : null;
     });
+    return { hourglass: n.hourglass, version, tag: n.tag, market: n.market || "", decimals: dec, series };
+}
+
+module.exports = async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  const netName = u.searchParams.get("net") === "testnet" ? "testnet" : "mainnet";
+  u.searchParams.set("net", netName);
+  const owner = u.searchParams.get("owner");
+  const fresh = u.searchParams.get("fresh") === "1";
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Cache-Control", owner || fresh ? "no-store" : "public, s-maxage=15, stale-while-revalidate=60");
+  const list = nets.all(u);
+  if (!list.length) { res.statusCode = 200; return res.end(JSON.stringify({ network: netName, hourglass: "", series: [], older: [] })); }
+  try {
+    const [first, ...others] = await Promise.allSettled(list.map((n) => readContract(n, owner)));
+    if (first.status !== "fulfilled") throw first.reason;
+    const cur = first.value;
+    const rest = others.map((r, i) => (r.status === "fulfilled" ? r.value : { hourglass: list[i + 1].hourglass, tag: list[i + 1].tag, error: String(r.reason && r.reason.message || r.reason), series: [] }));
     res.statusCode = 200;
-    res.end(JSON.stringify({ network: netName, hourglass: n.hourglass, version, decimals: dec, updatedAt: new Date().toISOString(), series }));
+    res.end(JSON.stringify({ network: netName, ...cur, updatedAt: new Date().toISOString(), older: rest }));
   } catch (e) {
     res.statusCode = 502;
     res.end(JSON.stringify({ error: String((e && e.message) || e) }));

@@ -4,21 +4,27 @@ const API = "https://api.runpod.io/v2";
 
 // Contract gpu id -> RunPod GPU type and cloud. Limits are per network:
 //   testnet: GPU_ALLOWED (default RTX 4090 only), GPU_MAX_PODS (1), GPU_MAX_HOURS (1)
-//   mainnet: GPU_ALLOWED_MAINNET (default all three), GPU_MAX_PODS_MAINNET (3), GPU_MAX_HOURS_MAINNET (24)
+//   mainnet: GPU_ALLOWED_MAINNET (default all five), GPU_MAX_PODS_MAINNET (3), GPU_MAX_HOURS_MAINNET (24)
+// Pods are named hg-<tag>-s<session>, where tag names the contract (see nets.js), so sessions on two
+// contracts never share a GPU or a password.
 const GPU = {
   0: { id: "NVIDIA GeForce RTX 4090", cloud: "COMMUNITY", name: "RTX 4090" },
   1: { id: "NVIDIA A100 80GB PCIe", cloud: "SECURE", name: "A100 80GB" },
   2: { id: "NVIDIA H100 80GB HBM3", cloud: "SECURE", name: "H100" },
+  3: { id: "NVIDIA H200", cloud: "COMMUNITY", name: "H200" },
+  4: { id: "NVIDIA B200", cloud: "COMMUNITY", name: "B200" },
 };
 const IMAGE = () => process.env.GPU_IMAGE || "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04";
 const lim = (name, net, test, main) => process.env[net === "mainnet" ? name + "_MAINNET" : name] || (net === "mainnet" ? main : test);
-const ALLOWED = (net) => String(lim("GPU_ALLOWED", net, "0", "0,1,2")).split(",").map((x) => Number(x.trim())).filter((x) => x in GPU);
+const ALLOWED = (net) => String(lim("GPU_ALLOWED", net, "0", "0,1,2,3,4")).split(",").map((x) => Number(x.trim())).filter((x) => x in GPU);
 const MAX_PODS = (net) => Number(lim("GPU_MAX_PODS", net, 1, 3));
 const MAX_HOURS = (net) => Number(lim("GPU_MAX_HOURS", net, 1, 24));
 
 const key = () => (process.env.RUNPOD_API_KEY || "").trim();
-const podName = (net, sessionId) => `hg-${net}-s${sessionId}`;
-const sessionOf = (net, name) => { const m = new RegExp(`^hg-${net}-s(\\d+)$`).exec(name || ""); return m ? Number(m[1]) : null; };
+const podName = (tag, sessionId) => `hg-${tag}-s${sessionId}`;
+const sessionOf = (tag, name) => { const m = new RegExp(`^hg-${tag}-s(\\d+)$`).exec(name || ""); return m ? Number(m[1]) : null; };
+// Any Hourglass GPU on this network, whichever contract it belongs to (for the per-network pod limit).
+const onNet = (net, name) => new RegExp(`^hg-${net}(-v\\d+)?-s\\d+$`).test(name || "");
 // Per-session Jupyter password, derived from the server secret so nothing has to be stored.
 const password = (net, sessionId) => crypto.createHmac("sha256", key()).update(`jupyter:${net}:${sessionId}`).digest("hex").slice(0, 20);
 
@@ -92,4 +98,4 @@ async function logs(podId, net, sessionId, tail = 60) {
   return lines.map((l) => l.split(pw).join("[redacted]").replace(/(token|password|PASSWORD|key)=\S+/g, "$1=[redacted]"));
 }
 
-module.exports = { reachable, logs, GPU, ALLOWED, MAX_PODS, MAX_HOURS, key, podName, sessionOf, listPods, getPod, terminate, active, createPod, access };
+module.exports = { onNet, reachable, logs, GPU, ALLOWED, MAX_PODS, MAX_HOURS, key, podName, sessionOf, listPods, getPod, terminate, active, createPod, access };
