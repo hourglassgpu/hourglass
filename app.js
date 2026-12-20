@@ -623,8 +623,9 @@
         $("[data-max]", row).onclick = async () => {
           try { raw = big(words(await call(r.token, SEL.balanceOf + addrArg(W.addr)))[0]); amt.value = String(Number(raw) / 1e18); } catch (e) { say("Couldn't read your balance. Try again.", true); }
         };
-        amt.oninput = () => { raw = null; };
-        to.oninput = () => { confirmed = ""; go.textContent = "Send hours"; };
+        const hint = note.textContent; // back to the plain note once the user edits after a warning
+        amt.oninput = () => { raw = null; say(hint); };
+        to.oninput = () => { confirmed = ""; go.textContent = "Send hours"; say(hint); };
         to.focus();
         go.onclick = async () => {
           const dest = to.value.trim();
