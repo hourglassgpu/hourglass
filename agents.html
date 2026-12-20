@@ -13,6 +13,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 <script>try{var t=localStorage.getItem("hg_theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+#playground .pg-form { display: grid; grid-template-columns: 1.2fr 1.6fr 0.8fr; gap: 14px; }
+#playground .pg-form[hidden] { display: none; }
+#playground .field label { display: block; font-size: 13px; margin-bottom: 6px; }
+#playground .pg-out { margin-top: 18px; display: grid; gap: 8px; }
+#playground .pg-label { font-size: 13px; font-weight: 600; margin-top: 6px; }
+@media (max-width: 720px) { #playground .pg-form { grid-template-columns: 1fr; } }
+</style>
 </head>
 <body data-page="docs">
 <main><div class="wrap">
@@ -31,6 +39,10 @@ claude mcp add hourglass \
   -e HOURGLASS_AGENT_KEY=0x… -e HOURGLASS_MAX_SPEND_USDG=20 -e HOURGLASS_NETWORK=testnet \
   -- npx -y https://hourglassgpu.com/mcp.tgz</pre>
 <p>Claude Desktop, Cursor and other MCP clients take the same command in their config (see <a href="#mcp-setup">MCP setup</a>). Needs Node 18 or newer.</p>
+
+<h2 id="playground-head">Try it in your browser</h2>
+<p>Run the two read-only tools from here and see exactly what your agent gets back: live prices from the chain, nothing to install.</p>
+<div class="card" id="playground" style="padding:22px"></div>
 
 <h2>Two ways in</h2>
 <ul>
@@ -95,5 +107,6 @@ claude mcp add hourglass \
 </div></main>
 <script src="/config.js"></script>
 <script src="/app.js"></script>
+<script src="/playground.js"></script>
 </body>
 </html>
