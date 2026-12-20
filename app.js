@@ -602,7 +602,6 @@
               : `${LIVE && r.token ? `<button class="btn small" data-send="${i}">Send</button> ` : ""}<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
         }).join("")}</tbody></table></div>
         <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup. Send hands hours to any wallet, such as a teammate or your AI agent.</p>`;
-      // Swap expired hours back to USDG: the whole balance of that series, read exactly from the chain.
       // Send hours to another wallet: a plain token transfer, signed in the user's own wallet.
       $$("[data-send]", box).forEach((b) => (b.onclick = () => {
         const i = Number(b.dataset.send), r = rows[i], tr = b.closest("tr");
@@ -659,6 +658,7 @@
           }
         };
       }));
+      // Swap expired hours back to USDG: the whole balance of that series, read exactly from the chain.
       $$("[data-swap]", box).forEach((b) => (b.onclick = async () => {
         const r = rows[Number(b.dataset.swap)];
         const label = b.textContent;
