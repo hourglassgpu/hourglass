@@ -37,6 +37,8 @@
   const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
   const day = (d) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const daysLeft = (ts) => Math.ceil((ts - Date.now()) / 864e5);
+  // "26d left", amber in the last 7 days.
+  const leftTag = (ts) => { const d = daysLeft(ts); return d <= 0 ? "expired" : `<span style="${d <= 7 ? "color:var(--ember);font-weight:600" : ""}">${d}d left</span>`; };
 
   function toast(text) {
     let t = $(".toast");
@@ -470,7 +472,7 @@
         if (seriesState === "ready") termIdx = Math.min(termIdx, Math.max(0, opts.length - 1));
         termSeg.innerHTML = seriesState === "loading" ? `<button disabled>Loading series from the chain…</button>`
           : seriesState === "error" ? `<button disabled>Couldn't reach the chain. Reload to try again.</button>`
-          : opts.length ? opts.map((s, i) => `<button data-i="${i}">${esc(s.symbol)}<small>ends ${day(s.expiry)}</small></button>`).join("")
+          : opts.length ? opts.map((s, i) => `<button data-i="${i}">${esc(s.symbol)}<small>ends ${day(s.expiry)} · ${leftTag(s.expiry)}</small></button>`).join("")
           : `<button disabled>No open series for ${gpu.name}</button>`;
       } else {
         termSeg.innerHTML = TERMS.map((t, i) => `<button data-i="${i}">${t.days} days<small>+${t.premiumBps / 100}% premium</small></button>`).join("");
@@ -497,7 +499,7 @@
       $("#q-markup").textContent = "+" + C.MARKUP_BPS / 100 + "%";
       $("#q-premium").textContent = q.premium != null ? "+" + q.premium / 100 + "%" : "—";
       $("#q-ph").textContent = q.ph != null ? usd(q.ph) + "/hr" : "—";
-      $("#q-expiry").textContent = q.expiry ? day(q.expiry) : "—";
+      $("#q-expiry").innerHTML = q.expiry ? `${day(q.expiry)} · ${leftTag(q.expiry)}` : "—";
       $("#q-token").textContent = q.symbol || "—";
       $("#q-total").textContent = q.ph != null ? usd(q.total, 2) : "—";
       $("#buy-btn").disabled = !(q.h > 0 && q.ph != null);
@@ -594,7 +596,7 @@
           const left = daysLeft(r.expiry), expired = left <= 0;
           return `<tr><td class="mono">${esc(r.symbol)}${r.hg ? ' <span class="tag" title="Bought on the earlier Hourglass contract. It still works the same way.">earlier contract</span>' : ""}</td><td>${g.name}</td><td class="num">${hrs(r.hours)}</td>
             <td class="num">${r.perHour ? usd(r.perHour) : "—"}</td><td class="num">${usd(marketPrice(g.key))}</td>
-            <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">(${left}d)</span>`}</td>
+            <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">·</span> ${leftTag(r.expiry)}`}</td>
             <td style="text-align:right;white-space:nowrap">${expired
               ? (LIVE && r.token ? `<button class="btn small primary" data-swap="${i}">Swap back to USDG</button>` : `<button class="btn small" disabled title="Not available in demo mode">Swap back</button>`)
               : `<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
@@ -696,9 +698,9 @@
     $("#market-table").innerHTML = rows.map((r) => {
       const g = GPU_LIST.find((x) => x.key === r.gpu) || GPU_LIST[0];
       const floor = marketPrice(g.key) * (1 - C.EXPIRY_FEE_BPS / 10000);
-      return `<tr><td class="mono">${esc(r.symbol)}</td><td>${g.name}</td><td>${r.expiry ? day(r.expiry) : r.days + " days from mint"}</td>
+      return `<tr><td class="mono">${esc(r.symbol)}</td><td>${g.name}</td><td>${r.expiry ? `${day(r.expiry)} · ${leftTag(r.expiry)}` : r.days + " days from mint"}</td>
         <td class="num">${usd(marketPrice(g.key))}</td><td class="num">${usd(r.mint)}</td><td class="num">${usd(floor)}</td>
-        <td><span class="tag">Opens at launch</span></td></tr>`;
+        <td>${!LIVE ? '<span class="tag">Demo</span>' : r.expiry && r.expiry <= Date.now() ? '<span class="tag">Expired</span>' : '<span class="tag">Open</span>'}</td></tr>`;
     }).join("");
   };
 
