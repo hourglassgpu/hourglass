@@ -20,7 +20,7 @@
   const SEL = {
     approve: "0x095ea7b3", allowance: "0xdd62ed3e", balanceOf: "0x70a08231", decimals: "0x313ce567",
     symbol: "0x95d89b41", mint: "0x1b2ef1ca", quote: "0xed1bd76c", seriesCount: "0xd7f2c0ef",
-    series: "0xdc22cb6a", startSession: "0xd61a4bf8", swapExpired: "0x31b647dd",
+    series: "0xdc22cb6a", startSession: "0xd61a4bf8", swapExpired: "0x31b647dd", transfer: "0xa9059cbb",
   };
 
   // ─── Small helpers ───
@@ -599,10 +599,66 @@
             <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">·</span> ${leftTag(r.expiry)}`}</td>
             <td style="text-align:right;white-space:nowrap">${expired
               ? (LIVE && r.token ? `<button class="btn small primary" data-swap="${i}">Swap back to USDG</button>` : `<button class="btn small" disabled title="Not available in demo mode">Swap back</button>`)
-              : `<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
+              : `${LIVE && r.token ? `<button class="btn small" data-send="${i}">Send</button> ` : ""}<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
         }).join("")}</tbody></table></div>
-        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup.</p>`;
+        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup. Send hands hours to any wallet, such as a teammate or your AI agent.</p>`;
       // Swap expired hours back to USDG: the whole balance of that series, read exactly from the chain.
+      // Send hours to another wallet: a plain token transfer, signed in the user's own wallet.
+      $$("[data-send]", box).forEach((b) => (b.onclick = () => {
+        const i = Number(b.dataset.send), r = rows[i], tr = b.closest("tr");
+        const open = $(".send-row", box);
+        if (open) { const was = open.dataset.for; open.remove(); if (was === String(i)) return; }
+        const row = document.createElement("tr");
+        row.className = "send-row"; row.dataset.for = String(i);
+        row.innerHTML = `<td colspan="7"><div style="position:sticky;left:0;width:min(100%, calc(100vw - 84px))"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0">
+          <b style="margin-right:4px">Send ${esc(r.symbol)}</b>
+          <input class="mono" data-to placeholder="Recipient wallet 0x…" spellcheck="false" autocomplete="off" style="flex:2 1 300px;min-width:220px">
+          <input data-amt type="number" min="0" step="0.25" placeholder="Hours" style="flex:0 1 110px">
+          <button class="btn small" data-max>Max ${hrs(r.hours)}</button>
+          <button class="btn small primary" data-go>Send hours</button></div>
+          <div class="muted" data-note style="font-size:13px">Transfers can't be undone. The other wallet can then use, sell or swap back these hours.</div></div></td>`;
+        tr.after(row);
+        const to = $("[data-to]", row), amt = $("[data-amt]", row), go = $("[data-go]", row), note = $("[data-note]", row);
+        let raw = null, confirmed = "";
+        const say = (t, bad) => { note.textContent = t; note.style.color = bad ? "var(--ember)" : ""; };
+        $("[data-max]", row).onclick = async () => {
+          try { raw = big(words(await call(r.token, SEL.balanceOf + addrArg(W.addr)))[0]); amt.value = String(Number(raw) / 1e18); } catch (e) { say("Couldn't read your balance. Try again.", true); }
+        };
+        amt.oninput = () => { raw = null; };
+        to.oninput = () => { confirmed = ""; go.textContent = "Send hours"; };
+        to.focus();
+        go.onclick = async () => {
+          const dest = to.value.trim();
+          if (!/^0x[0-9a-fA-F]{40}$/.test(dest)) return say("Enter a full wallet address (0x and 40 characters).", true);
+          if (dest.toLowerCase() === String(W.addr).toLowerCase()) return say("That's your own wallet.", true);
+          // Exact amount: Max uses the raw balance; typed hours are parsed as an 18-decimal number without floating point.
+          let value = raw;
+          if (value == null) {
+            const m = String(amt.value).trim().match(/^(\d*)(?:\.(\d{0,18}))?$/);
+            if (!m || !(m[1] || m[2])) return say("Enter how many hours to send.", true);
+            value = BigInt(m[1] || "0") * 10n ** 18n + BigInt((m[2] || "").padEnd(18, "0") || "0");
+          }
+          if (value <= 0n) return say("Enter how many hours to send.", true);
+          go.disabled = true;
+          try {
+            const bal = big(words(await call(r.token, SEL.balanceOf + addrArg(W.addr)))[0]);
+            if (value > bal) { go.disabled = false; return say(`You only have ${hrs(Number(bal) / 1e18)} of ${r.symbol}.`, true); }
+            // Hours sent to a contract that can't use them are stuck, so ask twice for contract addresses.
+            const code = await rpc("eth_getCode", [dest, "latest"]).catch(() => "0x");
+            if (code && code !== "0x" && confirmed !== dest.toLowerCase()) {
+              confirmed = dest.toLowerCase(); go.disabled = false; go.textContent = "Send anyway";
+              return say("That address is a contract, not a wallet. Hours sent to a contract that can't use them are lost.", true);
+            }
+            go.textContent = "Confirm in wallet…";
+            await sendTx(r.token, SEL.transfer + addrArg(dest) + u256(value));
+            toast(`Sent ${hrs(Number(value) / 1e18)} of ${r.symbol} to ${short(dest)}`);
+            setTimeout(draw, 1500);
+          } catch (e) {
+            go.disabled = false; go.textContent = "Send hours";
+            say((e && e.message) || "Transaction failed", true);
+          }
+        };
+      }));
       $$("[data-swap]", box).forEach((b) => (b.onclick = async () => {
         const r = rows[Number(b.dataset.swap)];
         const label = b.textContent;
