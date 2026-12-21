@@ -18,10 +18,11 @@
 <main><div class="wrap">
 <div class="page-head"><div class="kicker">My hours</div><h1 style="font-size:clamp(30px,4.6vw,44px)">Your GPU hours</h1>
 <p>Every lot you hold, what you locked it at, and what the same GPU costs today.</p></div>
-<div class="grid g3" style="margin-bottom:16px">
+<div class="stats" style="margin-bottom:16px">
   <div class="card"><div class="note">Total hours</div><div class="total" id="sum-hours">0 h</div></div>
+  <div class="card"><div class="note">You paid (active hours)</div><div class="total" id="sum-paid">—</div></div>
   <div class="card"><div class="note">Value at today's price</div><div class="total" id="sum-value">$0.00</div></div>
-  <div class="card"><div class="note">Lots</div><div class="total" id="sum-lots">0</div></div>
+  <div class="card"><div class="note" id="sum-saved-l">vs renting today</div><div class="total" id="sum-saved">—</div></div>
 </div>
 <div id="holdings"><div class="card empty">Loading…</div></div>
 </div></main>

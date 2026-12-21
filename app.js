@@ -558,10 +558,25 @@
   pages.hours = async () => {
     await loadPrices();
     const box = $("#holdings");
+    // What this wallet paid for each series, from its own purchases on-chain (see /api/basis).
+    const basisOf = (addr) => fetch(`/api/basis?net=${encodeURIComponent(C.NETWORK || "mainnet")}&owner=${addr}`)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    async function withBasis(rows, p) {
+      const b = await Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), 7000))]);
+      if (!b || !Array.isArray(b.contracts)) return rows;
+      const cur = b.contracts.find((c) => c.current);
+      rows.forEach((r) => {
+        const c = r.hg ? b.contracts.find((x) => x.hourglass.toLowerCase() === r.hg.toLowerCase()) : cur;
+        const s = c && c.series && c.series[r.seriesId];
+        if (s && s.hours > 0 && s.cost > 0) { r.perHour = s.cost / s.hours; r.basisHours = Math.min(r.hours, s.hours); }
+      });
+      return rows;
+    }
     async function draw() {
       if (LIVE) {
         if (!W.addr) { box.innerHTML = `<div class="card empty">Connect your wallet to see your hour tokens.<br><br><button class="btn primary" id="c2">Connect wallet</button></div>`; $("#c2").onclick = connect; return; }
         box.innerHTML = `<div class="card empty">Loading your hours…</div>`;
+        const basisP = basisOf(W.addr);
         try {
           const r = await fetch(`/api/series?net=${encodeURIComponent(C.NETWORK || "mainnet")}&owner=${W.addr}`);
           const j = await r.json();
@@ -571,7 +586,7 @@
             // Hours on an older Hourglass contract still work: they can be used on a GPU and swapped back.
             (j.older || []).forEach((o) => (o.series || []).filter((s) => s.balance > 0).forEach((s) => rows.push({ symbol: s.symbol,
               gpu: gpuOf(s.gpu).key, hours: s.balance, perHour: null, expiry: s.expiry, seriesId: s.id, hg: o.hourglass, token: s.token })));
-            table(rows);
+            table(await withBasis(rows, basisP));
             return;
           }
         } catch (e) { /* fall back to reading the chain directly */ }
@@ -580,28 +595,45 @@
           .then((h) => Number(big(words(h)[0])) / 1e18).catch(() => 0)));
         const rows = [];
         all.forEach((s, i) => { if (bals[i] > 0) rows.push({ symbol: s.symbol, gpu: s.gpuKey, hours: bals[i], perHour: null, expiry: s.expiry, seriesId: s.id, token: s.token }); });
-        table(rows);
+        table(await withBasis(rows, basisP));
       } else table(lots());
     }
     function table(rows) {
       if (!rows.length) { box.innerHTML = `<div class="card empty">No hours yet.<br><br><a class="btn primary" href="/buy">Buy hours</a></div>`; return; }
       const totalH = rows.reduce((a, r) => a + r.hours, 0);
       const value = rows.reduce((a, r) => a + r.hours * marketPrice(r.gpu), 0);
+      // Locked price vs renting the same GPU today, for unexpired hours with a known purchase price.
+      const edge = (r) => {
+        if (!r.perHour || daysLeft(r.expiry) <= 0) return null;
+        const h = r.basisHours != null ? r.basisHours : r.hours;
+        return { h, paid: r.perHour * h, saved: (marketPrice(r.gpu) - r.perHour) * h, pct: marketPrice(r.gpu) / r.perHour - 1 };
+      };
+      const edges = rows.map(edge).filter(Boolean);
+      const paid = edges.reduce((a, e) => a + e.paid, 0), saved = edges.reduce((a, e) => a + e.saved, 0);
       $("#sum-hours").textContent = hrs(totalH);
       $("#sum-value").textContent = usd(value, 2);
-      $("#sum-lots").textContent = rows.length;
-      box.innerHTML = `<div class="card table-wrap"><table><thead><tr><th>Token</th><th>GPU</th><th class="num">Hours</th><th class="num">Locked price</th><th class="num">Today</th><th>Expires</th><th></th></tr></thead><tbody>
+      if ($("#sum-paid")) $("#sum-paid").textContent = edges.length ? usd(paid, 2) : "—";
+      if ($("#sum-saved")) {
+        const el = $("#sum-saved");
+        el.textContent = edges.length ? (saved >= 0 ? "+" : "−") + usd(Math.abs(saved), 2) : "—";
+        el.className = "total " + (edges.length ? cls(saved) : "");
+        $("#sum-saved-l").textContent = edges.length ? `vs renting today (${pct(paid ? saved / paid : 0)})` : "vs renting today";
+      }
+      if ($("#sum-lots")) $("#sum-lots").textContent = rows.length;
+      box.innerHTML = `<div class="card table-wrap"><table><thead><tr><th>Token</th><th>GPU</th><th class="num">Hours</th><th class="num">Locked price</th><th class="num">Today</th><th class="num">vs today</th><th>Expires</th><th></th></tr></thead><tbody>
         ${rows.map((r, i) => {
           const g = GPU_LIST.find((x) => x.key === r.gpu) || GPU_LIST[0];
           const left = daysLeft(r.expiry), expired = left <= 0;
+          const e = edge(r);
           return `<tr><td class="mono">${esc(r.symbol)}${r.hg ? ' <span class="tag" title="Bought on the earlier Hourglass contract. It still works the same way.">earlier contract</span>' : ""}</td><td>${g.name}</td><td class="num">${hrs(r.hours)}</td>
-            <td class="num">${r.perHour ? usd(r.perHour) : "—"}</td><td class="num">${usd(marketPrice(g.key))}</td>
+            <td class="num">${r.perHour ? usd(r.perHour) : '<span class="muted" title="No purchase found for this wallet, for example hours sent to you">—</span>'}</td><td class="num">${usd(marketPrice(g.key))}</td>
+            <td class="num">${e ? `<span class="${cls(e.saved)}" title="(Today − locked price) × ${hrs(e.h)}">${e.saved >= 0 ? "+" : "−"}${usd(Math.abs(e.saved), 2)}<br><small>${pct(e.pct)}</small></span>` : '<span class="muted">—</span>'}</td>
             <td>${expired ? '<span class="tag">Expired</span>' : `${day(r.expiry)} <span class="muted">·</span> ${leftTag(r.expiry)}`}</td>
             <td style="text-align:right;white-space:nowrap">${expired
               ? (LIVE && r.token ? `<button class="btn small primary" data-swap="${i}">Swap back to USDG</button>` : `<button class="btn small" disabled title="Not available in demo mode">Swap back</button>`)
               : `${LIVE && r.token ? `<button class="btn small" data-send="${i}">Send</button> ` : ""}<a class="btn small primary" href="/sessions?lot=${encodeURIComponent(r.id != null ? r.id : (r.hg ? r.hg + ":" : "") + "s" + r.seriesId)}">Use on a GPU</a>`}</td></tr>`;
         }).join("")}</tbody></table></div>
-        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. Hours locked below it are in profit. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup. Send hands hours to any wallet, such as a teammate or your AI agent.</p>`;
+        <p class="note" style="margin-top:10px">“Today” is the market price to rent the same GPU now. “vs today” is what you save (green) or overpay (red) by holding these hours instead of renting at today's price. Locked price is the average you paid in your own purchases, from Hourglass or the market; hours sent to you have no purchase price. Expired hours swap back to USDG at the market price minus 5%, capped at what was paid before markup. Send hands hours to any wallet, such as a teammate or your AI agent.</p>`;
       // Send hours to another wallet: a plain token transfer, signed in the user's own wallet.
       $$("[data-send]", box).forEach((b) => (b.onclick = () => {
         const i = Number(b.dataset.send), r = rows[i], tr = b.closest("tr");
@@ -609,7 +641,7 @@
         if (open) { const was = open.dataset.for; open.remove(); if (was === String(i)) return; }
         const row = document.createElement("tr");
         row.className = "send-row"; row.dataset.for = String(i);
-        row.innerHTML = `<td colspan="7"><div style="position:sticky;left:0;width:min(100%, calc(100vw - 84px))"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0">
+        row.innerHTML = `<td colspan="8"><div style="position:sticky;left:0;width:min(100%, calc(100vw - 84px))"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 0">
           <b style="margin-right:4px">Send ${esc(r.symbol)}</b>
           <input class="mono" data-to placeholder="Recipient wallet 0x…" spellcheck="false" autocomplete="off" style="flex:2 1 300px;min-width:220px">
           <input data-amt type="number" min="0" step="0.25" placeholder="Hours" style="flex:0 1 110px">
