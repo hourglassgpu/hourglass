@@ -36,6 +36,9 @@ Claude Desktop, Cursor and other MCP clients:
 Without `HOURGLASS_AGENT_KEY` the server is read-only: only `hourglass_catalog` and `hourglass_quote` are offered.
 From a clone, `node /path/to/agent/mcp.js` works the same way.
 
+Installed it before? npx keeps the copy it first downloaded. Each version also has its own link, so
+`npx -y https://hourglassgpu.com/mcp-0.3.0.tgz` always gets 0.3.0.
+
 Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
 
 ## Sending hours to other wallets

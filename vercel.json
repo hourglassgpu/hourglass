@@ -30,6 +30,10 @@
     {
       "source": "/mcp.tgz",
       "destination": "https://raw.githubusercontent.com/hourglassgpu/hourglass/main/mcp.tgz"
+    },
+    {
+      "source": "/mcp-:version.tgz",
+      "destination": "https://raw.githubusercontent.com/hourglassgpu/hourglass/main/releases/mcp-:version.tgz"
     }
   ]
 }
