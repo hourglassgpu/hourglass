@@ -1,12 +1,12 @@
 {
   "name": "hourglass-mcp",
-  "version": "0.3.0",
-  "description": "Hourglass MCP server and SDK: AI agents buy, use and send GPU hours on Robinhood Chain, paid in USDG.",
+  "version": "0.4.0",
+  "description": "Hourglass MCP server and SDK: AI agents buy, use and send GPU hours and run code on GPUs on Robinhood Chain, paid in USDG.",
   "homepage": "https://hourglassgpu.com/agents",
   "repository": { "type": "git", "url": "https://github.com/hourglassgpu/hourglass", "directory": "agent" },
   "main": "hourglass.js",
   "bin": { "hourglass-mcp": "mcp.js" },
-  "files": ["mcp.js", "hourglass.js", "evm.js", "README.md"],
+  "files": ["mcp.js", "hourglass.js", "evm.js", "jupyter.js", "README.md"],
   "engines": { "node": ">=18" },
   "keywords": ["mcp", "gpu", "ai-agents", "robinhood-chain", "usdg"]
 }

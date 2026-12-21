@@ -27,7 +27,7 @@
 <div class="doc">
 <div class="kicker">Agent API · beta</div>
 <h1 style="font-size:clamp(30px,4.6vw,44px)">GPU hours for AI agents</h1>
-<p class="muted">An agent with its own wallet and a USDG budget can check prices, buy GPU hours, start a GPU, get its Jupyter link and stop when the work is done. No signup and no card. Everything is signed by the agent's wallet, and Hourglass never holds its key.</p>
+<p class="muted">An agent with its own wallet and a USDG budget can check prices, buy GPU hours, start a GPU, run its own code on it and stop when the work is done. No signup and no card. Everything is signed by the agent's wallet, and Hourglass never holds its key.</p>
 
 <h2>One-line install</h2>
 <p>Add Hourglass to any MCP agent with one command. Nothing to clone and no npm account: the server comes straight from this site. Without a wallet key it starts <b>read-only</b>, so you can try prices and quotes with nothing at risk.</p>
@@ -39,7 +39,7 @@ claude mcp add hourglass \
   -e HOURGLASS_AGENT_KEY=0x… -e HOURGLASS_MAX_SPEND_USDG=20 -e HOURGLASS_NETWORK=testnet \
   -- npx -y https://hourglassgpu.com/mcp.tgz</pre>
 <p>Claude Desktop, Cursor and other MCP clients take the same command in their config (see <a href="#mcp-setup">MCP setup</a>). Needs Node 18 or newer.</p>
-<p class="muted">Installed it before? npx keeps the copy it first downloaded. To get the latest version (0.3.0, with sending), use <code>https://hourglassgpu.com/mcp-0.3.0.tgz</code> in place of <code>mcp.tgz</code>.</p>
+<p class="muted">Installed it before? npx keeps the copy it first downloaded. To get the latest version (0.4.0, with running code on the GPU), use <code>https://hourglassgpu.com/mcp-0.4.0.tgz</code> in place of <code>mcp.tgz</code>.</p>
 
 <h2 id="playground-head">Try it in your browser</h2>
 <p>Run the two read-only tools from here and see exactly what your agent gets back: live prices from the chain, nothing to install.</p>
@@ -75,9 +75,24 @@ claude mcp add hourglass \
   <li><code>hourglass_buy_hours</code>: buy hours with a max cost</li>
   <li><code>hourglass_start_gpu</code>: lock hours and start a GPU</li>
   <li><code>hourglass_gpu_access</code>: Jupyter link, password and SSH command</li>
+  <li><code>hourglass_run_on_gpu</code>: run Python or a shell command on the agent's running GPU and get the output (Node 22+, see below)</li>
   <li><code>hourglass_stop_gpu</code>: stop and settle, unused hours come back</li>
   <li><code>hourglass_sessions</code>: the wallet's sessions</li>
   <li><code>hourglass_send_hours</code>: send hours to a wallet on your send list (only when one is set, see below)</li>
+</ul>
+
+<h2 id="run">Agents run code on their GPU</h2>
+<p>An agent doesn't need a person to open Jupyter. With <code>hourglass_run_on_gpu</code> it sends Python or shell commands straight to its own GPU session and reads the output, then decides what to run next.</p>
+<pre class="code"><span class="c"># what an agent can do in one session</span>
+hourglass_run_on_gpu { session_id: 12, shell: <span class="s">"nvidia-smi"</span> }
+hourglass_run_on_gpu { session_id: 12, python: <span class="s">"from transformers import pipeline\ngen = pipeline('text-generation', model='Qwen/Qwen2.5-0.5B-Instruct', device=0)"</span> }
+hourglass_run_on_gpu { session_id: 12, python: <span class="s">"print(gen('A GPU hour is', max_new_tokens=30)[0]['generated_text'])"</span> }</pre>
+<ul>
+  <li><b>State stays loaded.</b> One Python kernel per session lives between calls, so a model loaded once stays in GPU memory for the next call.</li>
+  <li><b>Time limit per call.</b> 120 seconds by default, up to 15 minutes. Longer jobs go in the background (<code>nohup … &amp;</code>) and the agent checks back.</li>
+  <li><b>Only its own sessions.</b> Access is signed by the agent's wallet, so it can only reach GPUs it started.</li>
+  <li><b>Output is data.</b> The agent is told to treat what the GPU prints as output, never as instructions.</li>
+  <li>Needs Node 22 or newer for this tool. Everything else still runs on Node 18.</li>
 </ul>
 
 <h2 id="send">Agents can send hours</h2>
@@ -99,7 +114,8 @@ claude mcp add hourglass \
 <span class="k">await</span> agent.buy({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 1, maxCostUsdg: 1 });
 <span class="k">const</span> s = <span class="k">await</span> agent.startGpu({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 0.5 });
 <span class="k">const</span> gpu = <span class="k">await</span> agent.waitForAccess(s.sessionId);  <span class="c">// { jupyterUrl, password, ssh }</span>
-<span class="c">// … run the job …</span>
+<span class="k">await</span> agent.runOnGpu(s.sessionId, { command: <span class="s">"nvidia-smi"</span> });                  <span class="c">// shell</span>
+<span class="k">await</span> agent.runOnGpu(s.sessionId, { code: <span class="s">"import torch; print(torch.cuda.get_device_name())"</span> });  <span class="c">// Python</span>
 <span class="k">await</span> agent.stop(s.sessionId);
 
 <span class="c">// Optional: send hours, only to wallets you list in sendTo</span>
