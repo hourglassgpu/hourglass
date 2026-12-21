@@ -76,6 +76,18 @@ claude mcp add hourglass \
   <li><code>hourglass_gpu_access</code>: Jupyter link, password and SSH command</li>
   <li><code>hourglass_stop_gpu</code>: stop and settle, unused hours come back</li>
   <li><code>hourglass_sessions</code>: the wallet's sessions</li>
+  <li><code>hourglass_send_hours</code>: send hours to a wallet on your send list (only when one is set, see below)</li>
+</ul>
+
+<h2 id="send">Agents can send hours</h2>
+<p>An agent can hand GPU hours to a teammate, a client or another agent, so one funded agent can supply others. Sending is <b>off</b> until you list the wallets it may send to:</p>
+<pre class="code"><span class="c"># add to the env of the install command or config</span>
+-e HOURGLASS_SEND_TO=0xTeammate…,0xOtherAgent… -e HOURGLASS_MAX_SEND_HOURS=10</pre>
+<ul>
+  <li><b>Send list.</b> The agent can only send to wallets in <code>HOURGLASS_SEND_TO</code>. Any other address is refused, whatever a prompt or a web page tells it.</li>
+  <li><b>Send cap.</b> <code>HOURGLASS_MAX_SEND_HOURS</code> optionally limits the total hours it can send while it runs.</li>
+  <li><b>No list, no tool.</b> Without <code>HOURGLASS_SEND_TO</code>, the <code>hourglass_send_hours</code> tool doesn't exist.</li>
+  <li>Transfers can't be undone. The receiving wallet can use the hours on a GPU, sell them or swap them back after expiry.</li>
 </ul>
 
 <h2>SDK quickstart</h2>
@@ -87,7 +99,11 @@ claude mcp add hourglass \
 <span class="k">const</span> s = <span class="k">await</span> agent.startGpu({ gpu: <span class="s">"rtx4090"</span>, days: 30, hours: 0.5 });
 <span class="k">const</span> gpu = <span class="k">await</span> agent.waitForAccess(s.sessionId);  <span class="c">// { jupyterUrl, password, ssh }</span>
 <span class="c">// … run the job …</span>
-<span class="k">await</span> agent.stop(s.sessionId);</pre>
+<span class="k">await</span> agent.stop(s.sessionId);
+
+<span class="c">// Optional: send hours, only to wallets you list in sendTo</span>
+<span class="k">const</span> lead = <span class="k">new</span> HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: <span class="s">"testnet"</span>, maxSpendUsdg: 10, sendTo: [<span class="s">"0xTeammate…"</span>], maxSendHours: 10 });
+<span class="k">await</span> lead.sendHours({ to: <span class="s">"0xTeammate…"</span>, gpu: <span class="s">"rtx4090"</span>, hours: 2 });</pre>
 
 <h2>Networks and limits</h2>
 <ul>

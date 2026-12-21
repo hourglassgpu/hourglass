@@ -8,9 +8,11 @@
 //   const s = await agent.startGpu({ gpu: "h100", days: 30, hours: 1 });
 //   const a = await agent.waitForAccess(s.sessionId);   // { jupyterUrl, password, ssh }
 //   await agent.stop(s.sessionId);
+//   await agent.sendHours({ to: "0xTeammate…", gpu: "h100", hours: 2 });   // only to wallets listed in sendTo
 //
 // Safety: maxSpendUsdg caps what this agent object may spend on hours in total, every buy also passes a
 // max cost to the contract, and the wallet itself should only ever hold the budget you're willing to lose.
+// Sending hours away is off unless the owner lists the wallets they may go to (sendTo), optionally capped by maxSendHours.
 const evm = require("./evm");
 
 // `tag` names the contract in the messages a session's owner signs (see api/_lib/nets.js on the site).
@@ -31,6 +33,7 @@ const SEL = {
   mint2: sel("mint(uint256,uint256)"), mint3: sel("mint(uint256,uint256,uint256)"),
   startSession: sel("startSession(uint256,uint256)"), symbol: sel("symbol()"),
   balanceOf: sel("balanceOf(address)"), allowance: sel("allowance(address,address)"), approve: sel("approve(address,uint256)"),
+  transfer: sel("transfer(address,uint256)"),
 };
 const SESSION_STARTED = topic("SessionStarted(uint256,address,uint256,uint256)");
 
@@ -41,6 +44,16 @@ const big = (w) => BigInt("0x" + (w || "0"));
 const addrOf = (w) => evm.checksum("0x" + String(w).slice(24));
 const usdgOf = (raw) => Number(raw) / 1e6;
 const toUsdgRaw = (usd) => BigInt(Math.round(Number(usd) * 1e6));
+const hoursOf = (raw) => Number(raw) / 1e18;
+// Hours as an exact 18-decimal amount, parsed from text so 0.1 h is exactly 0.1 h.
+function toHoursRaw(hours) {
+  const m = String(hours).trim().match(/^(\d*)(?:\.(\d{0,18}))?$/);
+  if (!m || !(m[1] || m[2])) throw new Error("hours must be a positive number.");
+  const raw = BigInt(m[1] || "0") * 10n ** 18n + BigInt((m[2] || "").padEnd(18, "0") || "0");
+  if (raw <= 0n) throw new Error("hours must be more than 0.");
+  return raw;
+}
+const isAddress = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || "").trim());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function decodeString(hex) {
   const h = (hex || "").replace(/^0x/, "");
@@ -56,7 +69,7 @@ function gpuIndex(gpu) {
 }
 
 class HourglassAgent {
-  constructor({ privateKey, network = "testnet", maxSpendUsdg, site, rpc } = {}) {
+  constructor({ privateKey, network = "testnet", maxSpendUsdg, site, rpc, sendTo, maxSendHours } = {}) {
     const k = String(privateKey || "").trim();
     if (!/^(0x)?[0-9a-fA-F]{64}$/.test(k)) throw new Error("privateKey must be a 32-byte hex key for the agent's own wallet.");
     if (!(Number(maxSpendUsdg) >= 0)) throw new Error("Set maxSpendUsdg: the most this agent may spend on hours, in USDG.");
@@ -66,6 +79,13 @@ class HourglassAgent {
     this.address = evm.privToAddress(this.key);
     this.maxSpendRaw = toUsdgRaw(maxSpendUsdg);
     this.spentRaw = 0n;
+    // Wallets this agent may send hours to. Empty means sending is off.
+    this.sendTo = (Array.isArray(sendTo) ? sendTo : String(sendTo || "").split(",")).map((a) => String(a).trim()).filter(Boolean).map((a) => {
+      if (!isAddress(a)) throw new Error(`sendTo has an invalid address: ${a}`);
+      return evm.checksum(a.toLowerCase());
+    });
+    this.maxSendRaw = maxSendHours == null || maxSendHours === "" ? null : toHoursRaw(maxSendHours);
+    this.sentHoursRaw = 0n;
     this._nonce = null;
   }
 
@@ -157,7 +177,8 @@ class HourglassAgent {
       if (b > 0n) hours.push({ seriesId: s.seriesId, symbol: s.symbol, gpu: s.gpuName, hours: Number(b) / 1e18, expiry: s.expiry });
     }
     return { network: this.net.name, address: this.address, usdg: usdgOf(usdg), eth: Number(eth) / 1e18, hours,
-      spentUsdg: usdgOf(this.spentRaw), budgetLeftUsdg: usdgOf(this.maxSpendRaw - this.spentRaw) };
+      spentUsdg: usdgOf(this.spentRaw), budgetLeftUsdg: usdgOf(this.maxSpendRaw - this.spentRaw),
+      canSendTo: this.sendTo, sendLeftHours: this.maxSendRaw == null ? null : hoursOf(this.maxSendRaw - this.sentHoursRaw) };
   }
   /** This wallet's GPU sessions. */
   async sessions() {
@@ -225,6 +246,39 @@ class HourglassAgent {
       await sleep(10000);
     }
     throw new Error(`GPU didn't become reachable in time: ${last && last.message}`);
+  }
+  /** Send hour tokens to another wallet: a teammate, a client or another agent. Only to wallets in sendTo,
+   *  and never more than maxSendHours in total. Pick the series by seriesId, or by gpu (+ days): then the
+   *  unexpired series that holds enough and expires soonest is used. Hours can be fractional. */
+  async sendHours({ to, hours, gpu, days, seriesId } = {}) {
+    if (!this.sendTo.length) throw new Error("Sending is off. The owner must list the wallets this agent may send to (sendTo, or HOURGLASS_SEND_TO for the MCP server).");
+    if (!isAddress(to)) throw new Error("to must be a full wallet address (0x and 40 characters).");
+    const dest = evm.checksum(String(to).trim().toLowerCase());
+    if (!this.sendTo.includes(dest)) throw new Error(`${dest} isn't on this agent's send list. Allowed: ${this.sendTo.join(", ")}.`);
+    if (dest === this.address) throw new Error("That's this agent's own wallet.");
+    const amount = toHoursRaw(hours);
+    if (this.maxSendRaw != null && this.sentHoursRaw + amount > this.maxSendRaw)
+      throw new Error(`Over the send limit: ${hoursOf(this.maxSendRaw - this.sentHoursRaw)} h left to send.`);
+    const all = await this.catalog();
+    const now = Math.floor(Date.now() / 1000);
+    let pool;
+    if (seriesId != null) { const s = all[seriesId]; if (!s) throw new Error(`No series ${seriesId}.`); pool = [s]; }
+    else {
+      if (gpu == null) throw new Error("Pass gpu (and optionally days), or seriesId.");
+      const g = GPUS[gpuIndex(gpu)].key;
+      pool = all.filter((s) => s.gpu === g && s.expiry > now && (days == null || s.days === Number(days))).sort((a, b) => a.expiry - b.expiry);
+    }
+    const held = [];
+    for (const s of pool) {
+      const b = big(words(await this._call(s.token, SEL.balanceOf + pad(this.address.toLowerCase())))[0]);
+      held.push(`${hoursOf(b)} h of ${s.symbol}`);
+      if (b < amount) continue;
+      const r = await this._send(s.token, SEL.transfer + pad(dest.toLowerCase()) + u256(amount));
+      this.sentHoursRaw += amount;
+      return { sent: hoursOf(amount), symbol: s.symbol, seriesId: s.seriesId, to: dest, tx: r.transactionHash, hoursLeft: hoursOf(b - amount),
+        sendLeftHours: this.maxSendRaw == null ? null : hoursOf(this.maxSendRaw - this.sentHoursRaw) };
+    }
+    throw new Error(`Wallet doesn't hold ${hoursOf(amount)} h in one series${held.length ? `: it has ${held.join(", ")}` : " of that GPU"}.`);
   }
   /** Stop the GPU and settle: used time is burned, the rest goes back to the wallet. */
   async stop(sessionId) {

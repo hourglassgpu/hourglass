@@ -36,7 +36,19 @@ Claude Desktop, Cursor and other MCP clients:
 Without `HOURGLASS_AGENT_KEY` the server is read-only: only `hourglass_catalog` and `hourglass_quote` are offered.
 From a clone, `node /path/to/agent/mcp.js` works the same way.
 
-Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_stop_gpu`, `hourglass_sessions`.
+Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
+
+## Sending hours to other wallets
+
+An agent can hand GPU hours to a teammate, a client or another agent, but only to wallets you list.
+Sending is off until you set them:
+
+```sh
+-e HOURGLASS_SEND_TO=0xTeammate…,0xOtherAgent… -e HOURGLASS_MAX_SEND_HOURS=10
+```
+
+`HOURGLASS_SEND_TO` is the allow list (comma-separated). `HOURGLASS_MAX_SEND_HOURS` optionally caps the total sent while
+the server runs. Without `HOURGLASS_SEND_TO` the `hourglass_send_hours` tool doesn't exist. Transfers can't be undone.
 
 ## SDK
 
@@ -47,6 +59,11 @@ await agent.buy({ gpu: "rtx4090", days: 30, hours: 1, maxCostUsdg: 1 });
 const s = await agent.startGpu({ gpu: "rtx4090", days: 30, hours: 0.5 });
 const gpu = await agent.waitForAccess(s.sessionId); // { jupyterUrl, password, ssh }
 await agent.stop(s.sessionId);
+
+// Optional: let the agent send hours, only to wallets you list
+const lead = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: "testnet", maxSpendUsdg: 10,
+  sendTo: ["0xTeammate…"], maxSendHours: 10 });
+await lead.sendHours({ to: "0xTeammate…", gpu: "rtx4090", hours: 2 }); // or { seriesId, hours }
 ```
 
 ## Limits
