@@ -73,4 +73,4 @@ await lead.sendHours({ to: "0xTeammate…", gpu: "rtx4090", hours: 2 }); // or {
 
 Testnet: RTX 4090 only, up to 1 h per session, one session at a time. Mainnet: RTX 4090, A100, H100, H200 and B200, up to 24 h.
 
-The contracts haven't had an external security review. Keep budgets small.
+Smart contracts can have bugs. Keep budgets small.

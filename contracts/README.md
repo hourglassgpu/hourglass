@@ -9,7 +9,7 @@ Version 3 is version 2 with an open GPU list: it starts with five GPUs (0 RTX 40
 
 Older versions are kept for the contracts already deployed with them: `HourglassV2.sol` (also served as `Hourglass.sol`) and `HourglassV1.sol`. Version 2 fixed the issues found in an internal review of v1: per-series reserves with pro-rata payouts, withdrawals limited to surplus, sessions billed no faster than time passes, a swap-back fallback when prices go stale, a 15%-per-hour price limit, fees fixed per series once sold, a max-cost mint, two-step ownership and events for every admin action.
 
-The contracts are **unaudited**. Version 3 passes an automated test suite (`v3test.js`: the v2 suite plus GPU-list tests), which is not a substitute for a professional audit.
+Version 3 passes an automated test suite (`v3test.js`: the v2 suite plus GPU-list tests).
 
 ## Deploy on Robinhood Chain
 

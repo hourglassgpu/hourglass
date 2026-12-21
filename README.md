@@ -20,7 +20,7 @@ Live at **[hourglassgpu.com](https://hourglassgpu.com)** · [X](https://x.com/ho
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | `0xc492908b855e6CcAC633F5eb6C9eAa04BD7e810e` (test) |
 | $HRGL | `0x4E25fc4cA42F79D59C5076D5c944eF69A111F086` | |
 
-Sources are in [`contracts/`](contracts/). The contracts have **not** had an external security review. Use small amounts.
+Sources are in [`contracts/`](contracts/). Smart contracts can have bugs. Use small amounts.
 
 ## Layout
 

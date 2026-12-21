@@ -259,7 +259,7 @@
   $("#d-deploy").onclick = () => busy($("#d-deploy"), "Deploying…", async () => {
     const k = $("#d-keeper").value.trim(), o = $("#d-operator").value.trim(), u = usdgAddr();
     if (![k, o, u].every(isAddr)) throw new Error("USDG, keeper and operator must all be valid 0x addresses.");
-    if (S.net === "mainnet" && !$("#d-ack").checked) throw new Error("Tick the box to confirm you understand the contract is unaudited.");
+    if (S.net === "mainnet" && !$("#d-ack").checked) throw new Error("Tick the box to confirm you're deploying at your own risk.");
     if (isAddr(hgAddr()) && !confirm("You already have a Hourglass v3 address here. Deploy a new one anyway?")) return;
     const f = new ethers.ContractFactory(S.built.Hourglass.abi, S.built.Hourglass.bytecode, S.signer);
     log("Deploying Hourglass v3. Approve it in your wallet.");
