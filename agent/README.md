@@ -5,6 +5,7 @@ Lets an AI agent, or any program, buy GPU hours, run GPU sessions and run its ow
 - `hourglass.js`: the SDK
 - `mcp.js`: an MCP server (stdio) that exposes the SDK as tools
 - `evm.js`: signing and RPC helpers (same code as the site's keeper bot)
+- `jupyter.js`: runs code on a session's GPU through its Jupyter server
 
 Docs: https://hourglassgpu.com/agents
 
