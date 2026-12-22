@@ -10,6 +10,7 @@
 //   await agent.runOnGpu(s.sessionId, { command: "nvidia-smi" });          // shell on the GPU (Node 22+)
 //   await agent.runOnGpu(s.sessionId, { code: "import torch; print(torch.cuda.get_device_name())" });  // Python; state persists
 //   await agent.stop(s.sessionId);
+//   await agent.runJob({ gpu: "h100", hours: 0.5, maxCostUsdg: 5, command: "nvidia-smi" });  // all of the above in one call
 //   await agent.sendHours({ to: "0xTeammate…", gpu: "h100", hours: 2 });   // only to wallets listed in sendTo
 //
 // Safety: maxSpendUsdg caps what this agent object may spend on hours in total, every buy also passes a
@@ -312,6 +313,65 @@ class HourglassAgent {
     try { out = await go(false); }
     catch (e) { if (!this._runners.has(id)) throw e; out = await go(true); } // the GPU may have been replaced: fetch access again once
     return { sessionId: id, ...out };
+  }
+  /** One-shot job: make sure the wallet holds enough hours (buying the shortfall, if maxCostUsdg allows), start a GPU,
+   *  wait for it, run the code or command once, then stop the GPU so unused hours come back. The GPU is stopped
+   *  even if a step fails, unless keepRunning is true and everything worked. Takes a few minutes: GPUs need 1-3 to start.
+   *  Pick hours by gpu (+ days) or seriesId. hours is how much to lock, in 0.25 steps; you only pay for minutes used. */
+  async runJob({ gpu, days, seriesId, hours = 0.25, code, command, maxCostUsdg, timeoutSec = 600, keepRunning = false, startupTimeoutSec = 600 } = {}) {
+    const hasCode = typeof code === "string" && code.trim() !== "", hasCmd = typeof command === "string" && command.trim() !== "";
+    if (hasCode === hasCmd) throw new Error("Pass exactly one: Python code or a shell command.");
+    if (typeof WebSocket !== "function") throw new Error("Running code on the GPU needs Node 22 or newer (built-in WebSocket).");
+    const lock = Math.round(Number(hours) * 4) / 4;
+    if (!(lock >= 0.25)) throw new Error("hours must be at least 0.25.");
+    const lockRaw = BigInt(Math.round(lock * 4)) * 25n * 10n ** 16n;
+    const limit = Math.min(900, Math.max(5, Number(timeoutSec) || 600), Math.floor(lock * 3600) - 120);
+    if (limit < 5) throw new Error("Lock more hours: the job needs time left after the GPU starts.");
+    const steps = [];
+    // 1. Hours: use a series the wallet already holds enough of, else buy the shortfall in the soonest open series.
+    const all = await this.catalog();
+    const now = Math.floor(Date.now() / 1000);
+    let pool;
+    if (seriesId != null) { const s = all[seriesId]; if (!s) throw new Error(`No series ${seriesId}.`); pool = [s]; }
+    else {
+      if (gpu == null) throw new Error("Pass gpu (and optionally days), or seriesId.");
+      const g = GPUS[gpuIndex(gpu)].key;
+      pool = all.filter((s) => s.gpu === g && s.expiry > now + 3600 && (days == null || s.days === Number(days))).sort((a, b) => a.expiry - b.expiry);
+    }
+    if (!pool.length) throw new Error("No unexpired series for that GPU.");
+    const held = await Promise.all(pool.map((s) => this._call(s.token, SEL.balanceOf + pad(this.address)).then((h) => big(words(h)[0]))));
+    let i = held.findIndex((b) => b >= lockRaw), pick;
+    if (i >= 0) { pick = pool[i]; steps.push(`Used ${lock} h of ${pick.symbol} already in the wallet.`); }
+    else {
+      pick = pool.find((s) => s.open);
+      if (!pick) throw new Error("No open series to buy from for that GPU.");
+      const have = held[pool.indexOf(pick)];
+      const need = Number((lockRaw - have + 10n ** 18n - 1n) / 10n ** 18n); // whole hours to buy
+      if (maxCostUsdg == null) throw new Error(`The wallet holds ${hoursOf(have)} h of ${pick.symbol} but the job locks ${lock} h. Pass maxCostUsdg to let it buy ${need} h.`);
+      const b = await this.buy({ seriesId: pick.seriesId, hours: need, maxCostUsdg });
+      steps.push(`Bought ${b.bought} h of ${b.symbol} for ${b.costUsdg} USDG.`);
+    }
+    // 2. Start the GPU.
+    const st = await this.startGpu({ seriesId: pick.seriesId, hours: lock });
+    const sid = st.sessionId;
+    steps.push(`Started session #${sid}: ${lock} h locked.`);
+    let run = null, failure = null, settle = null;
+    try {
+      if (st.launchError) throw new Error(`GPU didn't start: ${st.launchError}`);
+      // 3. Wait for it, then 4. run the job.
+      await this.waitForAccess(sid, Math.max(60, Number(startupTimeoutSec) || 600) * 1000);
+      steps.push("GPU is up.");
+      run = await this.runOnGpu(sid, { code, command, timeoutSec: limit });
+      steps.push(run.timedOut ? `Job stopped at the ${limit} s limit.` : run.ok ? `Job finished in ${run.seconds} s.` : `Job failed: ${run.error}`);
+    } catch (e) { failure = e.message; steps.push(`Problem: ${e.message}`); }
+    // 5. Stop the GPU so unused hours come back (always, unless asked to keep it and nothing went wrong).
+    if (!keepRunning || failure) {
+      try { settle = await this.stop(sid); steps.push(`Stopped session #${sid}: unused hours go back to the wallet.`); }
+      catch (e) { settle = { error: e.message }; steps.push(`Couldn't stop session #${sid}: ${e.message}. Call stop(${sid}).`); }
+    } else steps.push(`Session #${sid} is still running. Call stop(${sid}) when done.`);
+    return { ok: !failure && !!run && run.ok, sessionId: sid, symbol: pick.symbol, gpu: pick.gpuName, hoursLocked: lock,
+      output: run ? run.output : "", error: failure || (run && run.error) || null, timedOut: !!(run && run.timedOut), truncated: !!(run && run.truncated),
+      seconds: run ? run.seconds : null, stopped: !keepRunning || !!failure, settle, steps };
   }
   /** Stop the GPU and settle: used time is burned, the rest goes back to the wallet. */
   async stop(sessionId) {

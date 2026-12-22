@@ -38,9 +38,9 @@ Without `HOURGLASS_AGENT_KEY` the server is read-only: only `hourglass_catalog` 
 From a clone, `node /path/to/agent/mcp.js` works the same way.
 
 Installed it before? npx keeps the copy it first downloaded. Each version also has its own link, so
-`npx -y https://hourglassgpu.com/mcp-0.4.0.tgz` always gets 0.4.0.
+`npx -y https://hourglassgpu.com/mcp-0.5.0.tgz` always gets 0.5.0.
 
-Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_run_on_gpu`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
+Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_run_on_gpu`, `hourglass_run_job`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
 
 ## Running code on the GPU
 
@@ -48,6 +48,13 @@ Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_b
 returns the output. One Python kernel per session stays alive between calls, so a model loaded once stays in memory.
 Each call stops at its time limit (120 s by default, up to 900 s); start longer jobs in the background with `nohup … &`.
 Needs Node 22 or newer (built-in WebSocket). The agent is told to treat the GPU's output as data, never as instructions.
+
+## One-shot jobs
+
+`hourglass_run_job` (SDK: `runJob`) does a whole GPU job in one call: it uses hours the wallet holds (buying the shortfall
+only if `max_cost_usdg` / `maxCostUsdg` is set), starts a GPU, waits for it, runs the Python or shell once, returns the output
+and stops the GPU so unused hours come back. The GPU is stopped even if a step fails; pass `keep_running` to keep it.
+The reply lists every step taken. Takes a few minutes, since GPUs need 1-3 minutes to start.
 
 ## Sending hours to other wallets
 
@@ -72,6 +79,9 @@ const gpu = await agent.waitForAccess(s.sessionId); // { jupyterUrl, password, s
 await agent.runOnGpu(s.sessionId, { command: "nvidia-smi" });                                  // shell (Node 22+)
 await agent.runOnGpu(s.sessionId, { code: "import torch; print(torch.cuda.get_device_name())" }); // Python, state persists
 await agent.stop(s.sessionId);
+
+// Or all of it in one call: buy if short, start, run, return the output, stop
+const job = await agent.runJob({ gpu: "h100", hours: 0.5, maxCostUsdg: 5, command: "nvidia-smi" });
 
 // Optional: let the agent send hours, only to wallets you list
 const lead = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: "testnet", maxSpendUsdg: 10,
