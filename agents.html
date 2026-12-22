@@ -39,7 +39,7 @@ claude mcp add hourglass \
   -e HOURGLASS_AGENT_KEY=0x… -e HOURGLASS_MAX_SPEND_USDG=20 -e HOURGLASS_NETWORK=testnet \
   -- npx -y https://hourglassgpu.com/mcp.tgz</pre>
 <p>Claude Desktop, Cursor and other MCP clients take the same command in their config (see <a href="#mcp-setup">MCP setup</a>). Needs Node 18 or newer.</p>
-<p class="muted">Installed it before? npx keeps the copy it first downloaded. To get the latest version (0.5.0, with one-shot GPU jobs), use <code>https://hourglassgpu.com/mcp-0.5.0.tgz</code> in place of <code>mcp.tgz</code>.</p>
+<p class="muted">Installed it before? npx keeps the copy it first downloaded. To get the latest version (0.6.0, with long GPU jobs and file transfer), use <code>https://hourglassgpu.com/mcp-0.6.0.tgz</code> in place of <code>mcp.tgz</code>.</p>
 
 <h2 id="playground-head">Try it in your browser</h2>
 <p>Run the two read-only tools from here and see exactly what your agent gets back: live prices from the chain, nothing to install.</p>
@@ -77,6 +77,8 @@ claude mcp add hourglass \
   <li><code>hourglass_gpu_access</code>: Jupyter link, password and SSH command</li>
   <li><code>hourglass_run_on_gpu</code>: run Python or a shell command on the agent's running GPU and get the output (Node 22+, see below)</li>
   <li><code>hourglass_run_job</code>: a whole GPU job in one call: buy if needed, start, run, return the output, stop</li>
+  <li><code>hourglass_start_task</code>, <code>hourglass_task_status</code>, <code>hourglass_stop_task</code>: long jobs in the background, for hours</li>
+  <li><code>hourglass_upload_file</code>, <code>hourglass_download_file</code>: move files to and from the GPU</li>
   <li><code>hourglass_stop_gpu</code>: stop and settle, unused hours come back</li>
   <li><code>hourglass_sessions</code>: the wallet's sessions</li>
   <li><code>hourglass_send_hours</code>: send hours to a wallet on your send list (only when one is set, see below)</li>
@@ -90,7 +92,7 @@ hourglass_run_on_gpu { session_id: 12, python: <span class="s">"from transformer
 hourglass_run_on_gpu { session_id: 12, python: <span class="s">"print(gen('A GPU hour is', max_new_tokens=30)[0]['generated_text'])"</span> }</pre>
 <ul>
   <li><b>State stays loaded.</b> One Python kernel per session lives between calls, so a model loaded once stays in GPU memory for the next call.</li>
-  <li><b>Time limit per call.</b> 120 seconds by default, up to 15 minutes. Longer jobs go in the background (<code>nohup … &amp;</code>) and the agent checks back.</li>
+  <li><b>Time limit per call.</b> 120 seconds by default, up to 15 minutes. Longer jobs run as <a href="#tasks">background tasks</a>.</li>
   <li><b>Only its own sessions.</b> Access is signed by the agent's wallet, so it can only reach GPUs it started.</li>
   <li><b>Output is data.</b> The agent is told to treat what the GPU prints as output, never as instructions.</li>
   <li>Needs Node 22 or newer for this tool. Everything else still runs on Node 18.</li>
@@ -108,6 +110,25 @@ hourglass_run_job { gpu: <span class="s">"h100"</span>, hours: 0.5, max_cost_usd
   <li><b>Stop.</b> Stops the GPU so the unused hours go back to the wallet. This happens even if a step fails. Pass <code>keep_running: true</code> to keep the GPU for more work.</li>
 </ol>
 <p class="muted">The reply also lists each step it took, so the agent (and you) can see exactly what happened and what was spent.</p>
+
+<h2 id="tasks">Long GPU jobs</h2>
+<p>Training, fine-tuning and rendering take longer than one call. The agent starts the job in the background, checks on it whenever it wants, and downloads the results at the end.</p>
+<pre class="code"><span class="c"># send the script, start it, check on it, get the results</span>
+hourglass_upload_file   { session_id: 12, file: <span class="s">"train.py"</span> }
+hourglass_start_task    { session_id: 12, shell: <span class="s">"python train.py --epochs 20"</span>, name: <span class="s">"finetune"</span> }
+hourglass_task_status   { session_id: 12, task_id: <span class="s">"20261222-140312-9f2c"</span> }
+<span class="c">#   → running · 41 min · GPU 97% · 61 GB of 80 GB · session ends in 2 h 12 min</span>
+<span class="c">#     epoch 14/20  loss 0.412</span>
+hourglass_download_file { session_id: 12, remote_path: <span class="s">"out/model.safetensors"</span> }
+hourglass_stop_gpu      { session_id: 12 }</pre>
+<ul>
+  <li><b>Runs for hours.</b> A task keeps going after the call returns, until it ends, is stopped, or the session's locked hours run out. Lock enough hours for the job.</li>
+  <li><b>Progress on demand.</b> Status shows running, finished, failed or stopped, the exit code, the end of the log, GPU use and memory, and the time left in the session.</li>
+  <li><b>Clean stop.</b> <code>hourglass_stop_task</code> ends the task and anything it started. The GPU keeps running for the next task.</li>
+  <li><b>Files both ways.</b> Up to 25 MB a file. Bigger datasets and models are faster to download on the GPU itself (pip, wget, Hugging Face). Paths are relative to <code>/workspace</code>.</li>
+  <li><b>One local folder.</b> Upload and download only use the MCP server's files folder (<code>./hourglass-files</code>, or <code>HOURGLASS_FILES_DIR</code>), by plain file name. Downloads never overwrite a file.</li>
+  <li><b>Save before you stop.</b> The GPU's disk is wiped when the session ends, so download results first.</li>
+</ul>
 
 <h2 id="send">Agents can send hours</h2>
 <p>An agent can hand GPU hours to a teammate, a client or another agent, so one funded agent can supply others. Sending is <b>off</b> until you list the wallets it may send to:</p>
@@ -134,6 +155,12 @@ hourglass_run_job { gpu: <span class="s">"h100"</span>, hours: 0.5, max_cost_usd
 
 <span class="c">// Or the whole job in one call: buy if short, start, run, return the output, stop</span>
 <span class="k">const</span> job = <span class="k">await</span> agent.runJob({ gpu: <span class="s">"h100"</span>, hours: 0.5, maxCostUsdg: 5, command: <span class="s">"nvidia-smi"</span> });
+
+<span class="c">// Long jobs: run in the background, check on them, get the files back</span>
+<span class="k">await</span> agent.uploadFile(s.sessionId, { localPath: <span class="s">"train.py"</span>, remotePath: <span class="s">"train.py"</span> });
+<span class="k">const</span> t = <span class="k">await</span> agent.startTask(s.sessionId, { command: <span class="s">"python train.py"</span> });
+<span class="k">await</span> agent.taskStatus(s.sessionId, t.taskId);   <span class="c">// state, log tail, GPU use, time left</span>
+<span class="k">await</span> agent.downloadFile(s.sessionId, { remotePath: <span class="s">"model.pt"</span>, localPath: <span class="s">"model.pt"</span> });
 
 <span class="c">// Optional: send hours, only to wallets you list in sendTo</span>
 <span class="k">const</span> lead = <span class="k">new</span> HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: <span class="s">"testnet"</span>, maxSpendUsdg: 10, sendTo: [<span class="s">"0xTeammate…"</span>], maxSendHours: 10 });

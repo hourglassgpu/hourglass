@@ -38,15 +38,15 @@ Without `HOURGLASS_AGENT_KEY` the server is read-only: only `hourglass_catalog` 
 From a clone, `node /path/to/agent/mcp.js` works the same way.
 
 Installed it before? npx keeps the copy it first downloaded. Each version also has its own link, so
-`npx -y https://hourglassgpu.com/mcp-0.5.0.tgz` always gets 0.5.0.
+`npx -y https://hourglassgpu.com/mcp-0.6.0.tgz` always gets 0.6.0.
 
-Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_run_on_gpu`, `hourglass_run_job`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
+Tools: `hourglass_catalog`, `hourglass_quote`, `hourglass_balance`, `hourglass_buy_hours`, `hourglass_start_gpu`, `hourglass_gpu_access`, `hourglass_run_on_gpu`, `hourglass_run_job`, `hourglass_start_task`, `hourglass_task_status`, `hourglass_stop_task`, `hourglass_upload_file`, `hourglass_download_file`, `hourglass_stop_gpu`, `hourglass_sessions`, and `hourglass_send_hours` when a send list is set.
 
 ## Running code on the GPU
 
 `hourglass_run_on_gpu` (SDK: `runOnGpu`) runs Python or a shell command on one of the agent's own running sessions and
 returns the output. One Python kernel per session stays alive between calls, so a model loaded once stays in memory.
-Each call stops at its time limit (120 s by default, up to 900 s); start longer jobs in the background with `nohup … &`.
+Each call stops at its time limit (120 s by default, up to 900 s); longer jobs run as background tasks (below). Code runs in `/workspace`.
 Needs Node 22 or newer (built-in WebSocket). The agent is told to treat the GPU's output as data, never as instructions.
 
 ## One-shot jobs
@@ -55,6 +55,18 @@ Needs Node 22 or newer (built-in WebSocket). The agent is told to treat the GPU'
 only if `max_cost_usdg` / `maxCostUsdg` is set), starts a GPU, waits for it, runs the Python or shell once, returns the output
 and stops the GPU so unused hours come back. The GPU is stopped even if a step fails; pass `keep_running` to keep it.
 The reply lists every step taken. Takes a few minutes, since GPUs need 1-3 minutes to start.
+
+## Long jobs and files
+
+`hourglass_start_task` (SDK: `startTask`) starts Python or a shell command in the background and returns a task id at once.
+The job keeps running until it ends, is stopped, or the session's locked hours run out. `hourglass_task_status` (`taskStatus`)
+shows its state (running, finished, failed, stopped, ended), exit code, the end of its log, GPU use and memory, and the time
+left in the session; without a task id it lists every task. `hourglass_stop_task` (`stopTask`) ends a task and anything it started.
+
+`hourglass_upload_file` / `hourglass_download_file` (`uploadFile` / `downloadFile`) move files of up to 25 MB. GPU paths are
+absolute or relative to `/workspace`. On the MCP server, local files only come from and go to one folder, by plain file
+name: `./hourglass-files`, or set `HOURGLASS_FILES_DIR`. Downloads never overwrite; a number is added to a taken name.
+The GPU's disk is wiped when its session ends, so download results before stopping.
 
 ## Sending hours to other wallets
 
@@ -82,6 +94,12 @@ await agent.stop(s.sessionId);
 
 // Or all of it in one call: buy if short, start, run, return the output, stop
 const job = await agent.runJob({ gpu: "h100", hours: 0.5, maxCostUsdg: 5, command: "nvidia-smi" });
+
+// Long jobs: run in the background, check on them, get the files back
+await agent.uploadFile(s.sessionId, { localPath: "train.py", remotePath: "train.py" });
+const t = await agent.startTask(s.sessionId, { command: "python train.py" });
+await agent.taskStatus(s.sessionId, t.taskId);                   // state, log tail, GPU use, time left
+await agent.downloadFile(s.sessionId, { remotePath: "model.pt", localPath: "model.pt" });
 
 // Optional: let the agent send hours, only to wallets you list
 const lead = new HourglassAgent({ privateKey: process.env.HOURGLASS_AGENT_KEY, network: "testnet", maxSpendUsdg: 10,
